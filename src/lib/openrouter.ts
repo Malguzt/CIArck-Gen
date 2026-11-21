@@ -1,4 +1,4 @@
-import { OpenRouterMessage, OpenRouterCompletionResponse, Profile } from './types';
+import { OpenRouterMessage, OpenRouterCompletionResponse, Profile, ScoredSuggestion, ValidationReport, ValidationClaim } from './types';
 import { TrendItem } from './news';
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
@@ -142,14 +142,13 @@ export class OpenRouterService {
         
         You also have access to the following veracity/validation report from an external checker:
         ${JSON.stringify(validationReport, null, 2)}
-        
+        (Note: For any "false" or "doubtful" claims, the report includes "correction" and "additionalInfo" fields. Use these to suggest specific changes).
+
         Your Memories:
         ${profile.memories && profile.memories.length > 0 ? profile.memories.join('\n') : "No previous memories."}
 
-        You must provide critical feedback, suggestions for tone, style, factual improvements based on the validation report, and overall structure.
+        Your task is to provide critical feedback and suggestions for tone, style, factual improvements (based on the corrections in the validation report), and overall structure.
         
-        If you extract a new general editing rule from this post that you want to apply to future posts, add it to your newMemories.
-
         Return ONLY a JSON response in this strict structure: {"suggestions": "Your thorough, detailed feedback HTML formatted (using <ul>, <p>, <strong>)", "newMemories": ["(Optional) Any new editing rules you derived from this review."]}
         Do not include markdown code blocks around the JSON.`;
 
@@ -194,7 +193,9 @@ export class OpenRouterService {
 
         Task:
         Rewrite the blog content to fix factual errors, address the editor's stylistic or structural suggestions, and improve the overall post. 
-        You MAY choose to ignore certain editor suggestions if they clash heavily with your unique Personality and Style, but you MUST fix factual errors.
+        IMPORTANT: Use the "correction" and "additionalInfo" fields from the Validation Report to fix errors and expand the content with verified information. Do NOT just delete the false information; replace it with the corrected facts and elaborate when helpful.
+        
+        You MAY choose to ignore certain editor suggestions if they clash heavily with your unique Personality and Style, but you MUST fix factual errors based on the validation report's corrections.
 
         If you learn a new important lesson about writing, facts, or audience preferences from this feedback, add it to your newMemories so you don't make the same mistake next time.
 
@@ -349,7 +350,7 @@ export class OpenRouterService {
         }
     }
 
-    async validateContent(content: string): Promise<{ confirmed: string[]; false: string[]; doubtful: string[] }> {
+    async validateContent(content: string): Promise<ValidationReport> {
         const prompt = `You are an expert fact-checker and internet research assistant.
         Your job is to read the following blog content, extract the factual claims, and verify them against live internet sources.
         
@@ -358,11 +359,16 @@ export class OpenRouterService {
         - "false": Claims that contradict reliable internet sources.
         - "doubtful": Claims that lack sufficient evidence, are highly debated, or cannot be reliably verified.
         
-        Return ONLY a raw JSON object with this exact structure, containing arrays of short, clear strings explaining the finding:
+        For each claim, return an object with:
+        - "claim": The original short statement from the content.
+        - "correction": (Mandatory for "false", optional for "doubtful") The correct information based on your research.
+        - "additionalInfo": (Optional) Supplementary context, dates, sources, or verified details that expand on the topic.
+        
+        Return ONLY a raw JSON object with this exact structure:
         {
-            "confirmed": ["Fact 1 is true because...", "Fact 2 is confirmed by..."],
-            "false": ["Claim X is false; sources state Y instead..."],
-            "doubtful": ["Claim Z could not be independently verified..."]
+            "confirmed": [{"claim": "Fact 1..."}],
+            "false": [{"claim": "Claim X...", "correction": "The correct fact is Y...", "additionalInfo": "Extra context..."}],
+            "doubtful": [{"claim": "Claim Z...", "correction": "Potential correction...", "additionalInfo": "Why it's uncertain..."}]
         }
         
         Do not include Markdown blocks. Just the JSON object.
@@ -422,6 +428,36 @@ export class OpenRouterService {
         }
     }
 
+    async generateEditorAnalysisForTrends(trends: { title: string, context: string }[]): Promise<Record<string, { relatedTopic: string, proposedTitles: string[] }>> {
+        if (trends.length === 0) return {};
+
+        const prompt = `You are the Editor-in-Chief of a high-quality blog. Your writing team relies on you to identify interesting angles for current trending news.
+        I will provide a list of current trending topics and a brief context for each. Your goal is to give the writers a fresh perspective. 
+        For EACH trend, propose:
+        1. A "relatedTopic": A broader or creatively connected theme derived from the trend so the writer can produce an article without necessarily writing a direct news report about the trend itself.
+        2. "proposedTitles": An array of at least 3 catchy, engaging blog post titles tailored for that related topic.
+        
+        Trends to analyze:
+        ${trends.map(t => `- Topic: ${t.title}\n  Context: ${t.context}`).join('\n\n')}
+        
+        Return ONLY a JSON object where keys are the EXACT topic names (from the list above) and values are objects containing "relatedTopic" (string) and "proposedTitles" (array of strings).
+        Do not include Markdown blocks like \`\`\`json. Just the raw JSON object.`;
+
+        try {
+            const result = await this.complete(
+                [{ role: 'user', content: prompt }],
+                'openai/gpt-4o' // Strong model for creative batch structuring
+            );
+
+            const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
+            const analysisMap = JSON.parse(jsonString);
+            return analysisMap;
+        } catch (error) {
+            console.error('Failed to get editor analysis for trends:', error);
+            return {};
+        }
+    }
+
     async describeImage(imageUrl: string): Promise<string> {
         const messages: any[] = [
             {
@@ -445,12 +481,16 @@ export class OpenRouterService {
         const systemPrompt = `You are a creative visual director. Your task is to generate a high-quality, detailed descriptive prompt for an AI image generator (like DALL-E 3 or Midjourney).
         The image should represent the core message and tone of the blog post.
         
+        CRITICAL STYLE RULE:
+        You MUST force the image style to be a "hand-drawn colored pencil illustration". 
+        Do NOT ask for realistic, photographic, cinematic, or 3D styles under any circumstances.
+        Your generated prompt MUST start exactly with: "A hand-drawn colored pencil illustration of..." and emphasize visible pencil strokes, sketchy qualities, and textured shading.
+
         Rules:
-        1. Be descriptive: mention style, lighting, composition, and key elements.
+        1. Be descriptive: mention lighting, composition, and key elements.
         2. Keep it concise (under 200 words).
         3. Avoid forbidden words (NSFW, etc.).
-        4. Focus on professional, high-quality aesthetics.
-        5. Return ONLY the prompt text.`;
+        4. Return ONLY the prompt text, without quotes or markdown.`;
 
         const userPrompt = `Blog Post Topic: ${topic}\n\nContent Summary: ${content.substring(0, 1000)}...`;
 
@@ -463,7 +503,7 @@ export class OpenRouterService {
             return await this.complete(prompt, 'openai/gpt-4o-mini');
         } catch (error) {
             console.error('Failed to generate image prompt:', error);
-            return `A professional, high-quality illustration representing ${topic}`;
+            return `A hand-drawn colored pencil illustration representing ${topic}`;
         }
     }
 
@@ -553,6 +593,69 @@ export class OpenRouterService {
             lastError
         );
         throw lastError || new Error('Failed to generate image');
+    }
+
+    async scoreTitleSuggestions(
+        editorProfile: Profile,
+        suggestions: { profileId: string; profileName: string; title: string }[]
+    ): Promise<ScoredSuggestion[]> {
+        if (suggestions.length === 0) return [];
+
+        const systemPrompt = `You are playing the role of a meticulous and critical Editor-in-Chief. 
+        Your task is to evaluate and score a list of blog post title proposals submitted by your writers.
+
+        Your Profile:
+        - Name: ${editorProfile.name}
+        - Role: ${editorProfile.role}
+        - Personality: ${editorProfile.personality}
+        - Style: ${editorProfile.style}
+        
+        Evaluation Criteria:
+        1. Relevance to the profile's role and style.
+        2. Catchiness and engagement potential.
+        3. Clarity and impact.
+
+        For each title, provide:
+        1. A score from 0 to 10.
+        2. A short explanation of WHY you gave that score (STRICTLY maximum 10 words).
+
+        Return ONLY a JSON array of objects with this structure:
+        [
+            {
+                "profileId": "writer-profile-id",
+                "score": 8,
+                "explanation": "Great hook, very aligned with our tech focus."
+            },
+            ...
+        ]
+        Maintain the same profileId for each suggestion. Do not include markdown code blocks.`;
+
+        const userPrompt = `Please score the following title suggestions:\n${suggestions
+            .map((s, i) => `${i + 1}. [ID: ${s.profileId}] "${s.title}" (Writer: ${s.profileName})`)
+            .join('\n')}`;
+
+        const prompt: OpenRouterMessage[] = [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+        ];
+
+        try {
+            const rawResponse = await this.complete(prompt, 'openai/gpt-4o');
+            const jsonString = rawResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
+            const scores: { profileId: string; score: number; explanation: string }[] = JSON.parse(jsonString);
+
+            return suggestions.map(s => {
+                const scoreData = scores.find(score => score.profileId === s.profileId);
+                return {
+                    ...s,
+                    score: scoreData?.score ?? 0,
+                    explanation: scoreData?.explanation ?? 'No explanation provided.'
+                };
+            });
+        } catch (error) {
+            console.error('Failed to score title suggestions:', error);
+            return suggestions.map(s => ({ ...s, score: 0, explanation: 'Error during scoring.' }));
+        }
     }
 }
 

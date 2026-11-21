@@ -1,4 +1,10 @@
+import fs from 'fs';
+import path from 'path';
 import { XMLParser } from 'fast-xml-parser';
+import { openRouterService } from './openrouter';
+
+const DATA_DIR = path.join(process.cwd(), 'data');
+const TRENDS_FILE = path.join(DATA_DIR, 'trends.json');
 
 export interface TrendItem {
     title: string;
@@ -8,6 +14,10 @@ export interface TrendItem {
     source?: string;
     context?: string;
     category?: string;
+    editorAnalysis?: {
+        relatedTopic: string;
+        proposedTitles: string[];
+    };
 }
 
 const NEWS_API_KEY = process.env.NEWS_API_KEY;
@@ -26,7 +36,30 @@ const GLOBAL_TRAVEL_REMOTE_CATEGORIES = [
 
 export class NewsService {
 
+    private ensureDataDir() {
+        if (!fs.existsSync(DATA_DIR)) {
+            fs.mkdirSync(DATA_DIR, { recursive: true });
+        }
+    }
+
     async getTrends(): Promise<TrendItem[]> {
+        this.ensureDataDir();
+        const CACHE_HOURS = 24;
+
+        if (fs.existsSync(TRENDS_FILE)) {
+            try {
+                const data = JSON.parse(fs.readFileSync(TRENDS_FILE, 'utf-8'));
+                if (data.updatedAt && data.trends) {
+                    const ageInHours = (new Date().getTime() - new Date(data.updatedAt).getTime()) / (1000 * 60 * 60);
+                    if (ageInHours < CACHE_HOURS) {
+                        return data.trends;
+                    }
+                }
+            } catch (error) {
+                console.warn('Failed to read trends cache, refreshing...', error);
+            }
+        }
+
         const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '' });
 
         try {
@@ -74,9 +107,49 @@ export class NewsService {
                 }
             }
 
-            return Array.from(uniqueMap.values())
+            let finalTrends = Array.from(uniqueMap.values())
                 .sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime())
                 .slice(0, 80);
+
+            if (finalTrends.length > 0) {
+                try {
+                    const topTrends = finalTrends.slice(0, 15);
+                    const titles = topTrends.map(t => t.title);
+                    const contextMap = await openRouterService.getTrendsContext(titles);
+                    
+                    finalTrends.forEach(t => {
+                        if (contextMap[t.title]) {
+                            t.context = contextMap[t.title];
+                        }
+                    });
+
+                    const enrichedTopTrends = topTrends.filter(t => t.context).map(t => ({
+                        title: t.title,
+                        context: t.context!
+                    }));
+
+                    const editorAnalysisMap = await openRouterService.generateEditorAnalysisForTrends(enrichedTopTrends);
+
+                    finalTrends.forEach(t => {
+                        if (editorAnalysisMap[t.title]) {
+                            t.editorAnalysis = editorAnalysisMap[t.title];
+                        }
+                    });
+                } catch (err) {
+                    console.error("Failed to enrich trends with context and analysis", err);
+                }
+            }
+
+            try {
+                fs.writeFileSync(TRENDS_FILE, JSON.stringify({
+                    updatedAt: new Date().toISOString(),
+                    trends: finalTrends
+                }, null, 2));
+            } catch (err) {
+                console.error("Failed to save trends.json:", err);
+            }
+
+            return finalTrends;
 
         } catch (error) {
             console.warn('Failed to fetch categorized global news, using fallback data:', error);

@@ -89,7 +89,16 @@ export default function ImagesPage() {
             grouped.push({ representative: post, langs });
         });
 
-        return grouped;
+        return grouped.sort((a, b) => {
+            const dateA = a.representative.date ? new Date(a.representative.date).getTime() : 0;
+            const dateB = b.representative.date ? new Date(b.representative.date).getTime() : 0;
+
+            if (dateA !== dateB) {
+                return dateB - dateA; // Newest first
+            }
+
+            return (b.representative.id || 0) - (a.representative.id || 0); // Fallback by ID
+        });
     };
 
     const groupedPosts = getGroupedPosts();

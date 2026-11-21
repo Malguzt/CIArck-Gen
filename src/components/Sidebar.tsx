@@ -18,7 +18,7 @@ export function Sidebar() {
     const pathname = usePathname();
 
     return (
-        <aside className="w-64 h-screen bg-neutral-900 border-r border-neutral-800 text-white fixed left-0 top-0 flex flex-col">
+        <aside className="w-64 h-screen bg-neutral-900 border-r border-neutral-800 text-white sticky top-0 flex flex-col">
             <div className="p-6">
                 <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
                     Blog Admin

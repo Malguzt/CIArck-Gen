@@ -1,23 +1,9 @@
 import { newsService } from '@/lib/news';
-import { openRouterService } from '@/lib/openrouter';
+import { Icons } from '@/components/Icons';
 import Link from 'next/link';
 
 export default async function TrendsPage() {
     const trends = await newsService.getTrends();
-
-    if (trends.length > 0) {
-        try {
-            const titles = trends.slice(0, 15).map(t => t.title); // Context for first 15 to keep it fast
-            const contextMap = await openRouterService.getTrendsContext(titles);
-            trends.forEach(t => {
-                if (contextMap[t.title]) {
-                    t.context = contextMap[t.title];
-                }
-            });
-        } catch (err) {
-            console.error("Failed to enrich trends with context", err);
-        }
-    }
 
     return (
         <div className="space-y-8">
@@ -26,15 +12,15 @@ export default async function TrendsPage() {
                 <p className="text-neutral-400 mt-2">Global news focus: travel, remote work, insurance, technology, migration law, destinations, tourism events, and digital nomads.</p>
             </header>
 
-            <div className="grid gap-4">
+            <div className="flex flex-col gap-4">
                 {trends.map((trend, i) => (
-                    <div key={i} className="p-6 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-col space-y-4 group">
-                        <div className="flex justify-between items-start">
-                            <div className="flex-1">
-                                <a href={trend.link} target="_blank" rel="noopener noreferrer" className="text-xl font-bold text-white group-hover:text-blue-400 transition-colors">
+                    <div key={i} className="p-6 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-col space-y-4 group min-w-0">
+                        <div className="flex justify-between items-start gap-4">
+                            <div className="flex-1 min-w-0">
+                                <a href={trend.link} target="_blank" rel="noopener noreferrer" className="block text-xl font-bold text-white group-hover:text-blue-400 transition-colors break-words">
                                     {trend.title}
                                 </a>
-                                <p className="text-xs text-neutral-500 mt-1">{trend.source} • {new Date(trend.pubDate).toLocaleDateString()}</p>
+                                <p className="text-xs text-neutral-500 mt-1 break-words">{trend.source} • {new Date(trend.pubDate).toLocaleDateString()}</p>
                                 {trend.category && (
                                     <span className="inline-flex mt-2 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-blue-600/15 border border-blue-500/30 text-blue-300 rounded-full">
                                         {trend.category}
@@ -43,18 +29,52 @@ export default async function TrendsPage() {
                             </div>
                             <Link
                                 href={`/new?topic=${encodeURIComponent(trend.title)}${trend.context ? `&context=${encodeURIComponent(trend.context)}` : ''}`}
-                                className="px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors text-sm font-bold shadow-lg shadow-blue-500/10"
+                                className="px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors text-sm font-bold shadow-lg shadow-blue-500/10 shrink-0"
                             >
                                 Create Post
                             </Link>
                         </div>
 
                         {trend.context && (
-                            <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/10 animate-in fade-in slide-in-from-left-2 duration-500">
-                                <p className="text-sm text-blue-100/80 leading-relaxed">
+                            <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/10 animate-in fade-in slide-in-from-left-2 duration-500 overflow-hidden">
+                                <p className="text-sm text-blue-100/80 leading-relaxed break-words">
                                     <span className="text-blue-400 font-semibold mr-2">Why it's trending:</span>
                                     {trend.context}
                                 </p>
+                            </div>
+                        )}
+
+                        {trend.editorAnalysis && (
+                            <div className="p-4 rounded-lg bg-emerald-500/5 border border-emerald-500/10 animate-in fade-in slide-in-from-left-2 duration-500 overflow-hidden">
+                                <h4 className="text-sm font-bold text-emerald-400 mb-3 flex items-center space-x-2">
+                                    <Icons.Pencil className="w-4 h-4" />
+                                    <span>Editor's Analysis</span>
+                                </h4>
+                                <div className="space-y-4">
+                                    <p className="text-sm text-emerald-100/80 leading-relaxed break-words">
+                                        <span className="text-emerald-400 font-semibold mr-2">Core Topic:</span>
+                                        {trend.editorAnalysis.relatedTopic}
+                                    </p>
+                                    <div>
+                                        <span className="text-xs text-emerald-400/80 font-bold uppercase tracking-wider mb-2 block">Proposed Post Angles</span>
+                                        <ul className="space-y-2">
+                                            {trend.editorAnalysis.proposedTitles.map((title, idx) => {
+                                                const newUrl = `/new?topic=${encodeURIComponent(title)}&context=${encodeURIComponent(`Related Topic: ${trend.editorAnalysis!.relatedTopic}. Background: ${trend.context || ''}`)}`;
+                                                return (
+                                                    <li key={idx} className="flex items-start gap-3 group/title">
+                                                        <span className="text-emerald-500/50 mt-0.5 text-xs font-mono">{(idx + 1).toString().padStart(2, '0')}</span>
+                                                        <a href={newUrl} className="text-sm text-neutral-300 hover:text-white transition-colors flex-1 block break-words">
+                                                            {title}
+                                                        </a>
+                                                        <Link href={newUrl} className="opacity-0 group-hover/title:opacity-100 px-2 py-1 bg-emerald-600/20 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded text-xs transition-all shrink-0">
+                                                            Draft
+                                                        </Link>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                </div>
                             </div>
                         )}
 

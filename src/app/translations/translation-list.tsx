@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BlogPost } from '@/lib/types';
+import { BlogPost, Profile } from '@/lib/types';
 import { Icons } from '@/components/Icons';
 
 interface TranslationsListProps {
@@ -51,10 +51,27 @@ interface PreviewData {
 
 export default function TranslationsList({ initialPosts }: TranslationsListProps) {
     const [posts, setPosts] = useState<BlogPost[]>(initialPosts);
+    const [profiles, setProfiles] = useState<Profile[]>([]);
+    const [selectedProfileId, setSelectedProfileId] = useState<string>('');
     const [translatingId, setTranslatingId] = useState<string | null>(null); // "postId-langCode"
     const [error, setError] = useState<string | null>(null);
     const [previewData, setPreviewData] = useState<PreviewData | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+
+    useState(() => {
+        const loadProfiles = async () => {
+            try {
+                const res = await fetch('/api/profiles');
+                const data = await res.json();
+                if (Array.isArray(data)) {
+                    setProfiles(data);
+                }
+            } catch (err) {
+                console.error('Failed to fetch profiles', err);
+            }
+        };
+        loadProfiles();
+    });
 
     const getGroupedPosts = () => {
         const grouped: { [key: number]: { post: BlogPost, langs: Record<string, number> } } = {};
@@ -62,9 +79,9 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
         const processedIds = new Set<number>();
 
         // Sort by ID ascending so the oldest (original) post becomes the group representative
-        const sortedPosts = [...posts].sort((a, b) => (a.id || 0) - (b.id || 0));
+        const sortedPostsForGrouping = [...posts].sort((a, b) => (a.id || 0) - (b.id || 0));
 
-        sortedPosts.forEach(p => {
+        sortedPostsForGrouping.forEach(p => {
             // Skip if already grouped as a sibling of a previously seen post
             if (processedIds.has(p.id!)) return;
 
@@ -84,7 +101,11 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
             grouped[p.id!] = { post: p, langs: langsMap };
         });
 
-        return { groupedPosts: Object.values(grouped), undefinedPostsList };
+        // Sort the final lists chronologically (most recent first)
+        const finalGrouped = Object.values(grouped).sort((a, b) => (b.post.id || 0) - (a.post.id || 0));
+        const finalUndefined = undefinedPostsList.sort((a, b) => (b.id || 0) - (a.id || 0));
+
+        return { groupedPosts: finalGrouped, undefinedPostsList: finalUndefined };
     };
 
     const { groupedPosts, undefinedPostsList } = getGroupedPosts();
@@ -128,6 +149,14 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                 featuredMedia: originalPost.featured_media,
             });
 
+            // Try to find matching profile by authorId
+            const matchingProfile = profiles.find(p => p.wordpressAuthorId === originalPost.authorId);
+            if (matchingProfile) {
+                setSelectedProfileId(matchingProfile.id);
+            } else if (profiles.length > 0) {
+                setSelectedProfileId(profiles[0].id);
+            }
+
         } catch (err: unknown) {
             console.error(err);
             if (err instanceof Error) {
@@ -152,6 +181,8 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                 currentTranslations[previewData.originalPost.lang] = previewData.originalPost.id!;
             }
 
+            const selectedProfile = profiles.find(p => p.id === selectedProfileId);
+            
             const response = await fetch('/api/translate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -161,7 +192,7 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                     content: previewData.translatedContent,
                     targetLanguage: previewData.targetLang,
                     translations: currentTranslations,
-                    authorId: previewData.originalPost.authorId,
+                    authorId: selectedProfile?.wordpressAuthorId || previewData.originalPost.authorId,
                     featuredMedia: previewData.featuredMedia,
                 })
             });
@@ -324,15 +355,31 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                         
                         {/* Header */}
                         <div className="flex items-center justify-between p-4 border-b border-neutral-800 bg-neutral-900/50">
-                            <div>
+                            <div className="flex-1">
                                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
                                     <Icons.Languages className="w-5 h-5 text-blue-400" />
                                     Translation Preview
                                 </h3>
                                 <p className="text-sm text-neutral-400 mt-0.5">
-                                    Review and edit the AI-generated translation for <span className="uppercase text-white font-bold">{previewData.targetLang}</span> before saving.
+                                    Review and edit the AI-generated translation for <span className="uppercase text-white font-bold">{previewData.targetLang}</span>.
                                 </p>
                             </div>
+                            
+                            {/* Profile Selector */}
+                            <div className="flex items-center gap-3 mr-6">
+                                <label className="text-xs font-bold text-neutral-500 uppercase tracking-widest whitespace-nowrap">Writer Profile:</label>
+                                <select 
+                                    value={selectedProfileId}
+                                    onChange={(e) => setSelectedProfileId(e.target.value)}
+                                    className="bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-1.5 text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none min-w-[200px]"
+                                >
+                                    <option value="">Default WordPress User</option>
+                                    {profiles.map(p => (
+                                        <option key={p.id} value={p.id}>{p.name} ({p.role})</option>
+                                    ))}
+                                </select>
+                            </div>
+
                             <button 
                                 onClick={() => setPreviewData(null)}
                                 className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 transition-colors"

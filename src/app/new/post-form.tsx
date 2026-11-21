@@ -3,7 +3,70 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Icons } from '@/components/Icons';
-import { BlogPost, Profile } from '@/lib/types';
+import { BlogPost, Profile, ScoredSuggestion, ValidationReport } from '@/lib/types';
+
+type DiffLine = {
+    type: 'context' | 'added' | 'removed';
+    text: string;
+};
+
+const tokenizeForDiff = (content: string): string[] => {
+    return content
+        .replace(/\r\n/g, '\n')
+        .replace(/></g, '>\n<')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0);
+};
+
+const computeContentDiff = (before: string, after: string): DiffLine[] => {
+    const a = tokenizeForDiff(before);
+    const b = tokenizeForDiff(after);
+
+    const n = a.length;
+    const m = b.length;
+    const dp: number[][] = Array.from({ length: n + 1 }, () => Array(m + 1).fill(0));
+
+    for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+            if (a[i] === b[j]) {
+                dp[i][j] = dp[i + 1][j + 1] + 1;
+            } else {
+                dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+            }
+        }
+    }
+
+    const diff: DiffLine[] = [];
+    let i = 0;
+    let j = 0;
+
+    while (i < n && j < m) {
+        if (a[i] === b[j]) {
+            diff.push({ type: 'context', text: a[i] });
+            i++;
+            j++;
+        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+            diff.push({ type: 'removed', text: a[i] });
+            i++;
+        } else {
+            diff.push({ type: 'added', text: b[j] });
+            j++;
+        }
+    }
+
+    while (i < n) {
+        diff.push({ type: 'removed', text: a[i] });
+        i++;
+    }
+
+    while (j < m) {
+        diff.push({ type: 'added', text: b[j] });
+        j++;
+    }
+
+    return diff;
+};
 
 export default function NewPostForm() {
     const searchParams = useSearchParams();
@@ -22,14 +85,14 @@ export default function NewPostForm() {
     const [isLoadingModels, setIsLoadingModels] = useState(false);
     const [modelSearch, setModelSearch] = useState('');
 
-    const [suggestions, setSuggestions] = useState<Record<string, string>>({});
+    const [suggestions, setSuggestions] = useState<ScoredSuggestion[]>([]);
     const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
 
     const [generatedContent, setGeneratedContent] = useState<{ title: string; content: string } | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
     const [isValidating, setIsValidating] = useState(false);
-    const [validationReport, setValidationReport] = useState<{ confirmed: string[]; false: string[]; doubtful: string[] } | null>(null);
+    const [validationReport, setValidationReport] = useState<ValidationReport | null>(null);
     
     // Editor State
     const [isEditing, setIsEditing] = useState(false);
@@ -37,12 +100,16 @@ export default function NewPostForm() {
     
     // Revision State
     const [isRevising, setIsRevising] = useState(false);
+    const [revisionDiff, setRevisionDiff] = useState<DiffLine[] | null>(null);
+    const [showRevisionDiff, setShowRevisionDiff] = useState(true);
     
     const [error, setError] = useState('');
 
     const clearReviewState = () => {
         setValidationReport(null);
         setEditorSuggestions({});
+        setRevisionDiff(null);
+        setShowRevisionDiff(false);
     };
 
     const loadExistingPostInEditor = (postId: number) => {
@@ -211,6 +278,7 @@ export default function NewPostForm() {
 
         setIsRevising(true);
         setError('');
+        const previousContent = generatedContent.content;
         
         try {
             const res = await fetch('/api/revise', {
@@ -229,6 +297,9 @@ export default function NewPostForm() {
             const data = await res.json();
             // Update the main content box with the newly revised HTML
             setGeneratedContent(prev => prev ? { ...prev, content: data.revisedContent } : null);
+            const diff = computeContentDiff(previousContent, data.revisedContent || '');
+            setRevisionDiff(diff);
+            setShowRevisionDiff(true);
             // Optionally, we could clear editor suggestions here, but keeping them might be useful for reference.
         } catch (err) {
             setError('Failed to request revision from the original writer. Try again.');
@@ -363,26 +434,36 @@ export default function NewPostForm() {
                     </div>
                 )}
 
-                {mode === 'new' && Object.keys(suggestions).length > 0 && (
-                    <div className="space-y-2">
-                        <label className="text-sm font-medium text-neutral-400">Suggested by Profiles</label>
-                        <div className="flex flex-wrap gap-2">
-                            {Object.entries(suggestions).map(([profId, suggestedTitle]) => {
-                                const profileName = profiles.find(p => p.id === profId)?.name || 'Unknown';
-                                return (
-                                    <button
-                                        key={profId}
-                                        onClick={() => {
-                                            setTopic(suggestedTitle);
-                                            setProfileId(profId);
-                                        }}
-                                        className="text-left px-3 py-2 bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 hover:border-blue-500 rounded-lg text-sm transition-colors group"
-                                    >
-                                        <span className="text-xs text-blue-400 font-medium block mb-1">{profileName} suggests:</span>
-                                        <span className="text-white group-hover:text-blue-300 transition-colors line-clamp-1">{suggestedTitle}</span>
-                                    </button>
-                                );
-                            })}
+                {mode === 'new' && suggestions.length > 0 && (
+                    <div className="space-y-3">
+                        <label className="text-sm font-medium text-neutral-400">Suggested by Profiles (Sorted by Editor Score)</label>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {suggestions.map((s) => (
+                                <button
+                                    key={s.profileId}
+                                    onClick={() => {
+                                        setTopic(s.title);
+                                        setProfileId(s.profileId);
+                                    }}
+                                    className="text-left p-4 bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 hover:border-blue-500 rounded-xl transition-all group relative overflow-hidden"
+                                >
+                                    <div className="flex justify-between items-start mb-2">
+                                        <span className="text-xs text-blue-400 font-bold uppercase tracking-wider">{s.profileName}</span>
+                                        <div className="flex items-center gap-1 bg-blue-500/20 px-2 py-0.5 rounded text-blue-300 text-xs font-bold">
+                                            <Icons.Star className="w-3 h-3" />
+                                            {s.score}/10
+                                        </div>
+                                    </div>
+                                    <p className="text-white font-medium group-hover:text-blue-300 transition-colors mb-2 line-clamp-2">
+                                        {s.title}
+                                    </p>
+                                    {s.explanation && (
+                                        <p className="text-xs text-neutral-400 italic bg-neutral-900/50 p-2 rounded border border-neutral-800/50">
+                                            &ldquo;{s.explanation}&rdquo;
+                                        </p>
+                                    )}
+                                </button>
+                            ))}
                         </div>
                     </div>
                 )}
@@ -502,30 +583,55 @@ export default function NewPostForm() {
                                         Confirmado
                                     </h4>
                                     <ul className="list-disc list-inside space-y-1 text-sm text-neutral-300">
-                                        {validationReport.confirmed.map((item, i) => <li key={i}>{item}</li>)}
+                                        {validationReport.confirmed.map((item, i) => (
+                                            <li key={i}>
+                                                <strong>{item.claim}</strong>
+                                                {item.additionalInfo && <p className="ml-5 text-xs text-neutral-500 italic">{item.additionalInfo}</p>}
+                                            </li>
+                                        ))}
                                     </ul>
                                 </div>
                             )}
 
                             {validationReport.false?.length > 0 && (
-                                <div className="space-y-2">
+                                <div className="space-y-3">
                                     <h4 className="text-red-400 font-semibold flex items-center gap-2">
                                         Falso / Contradictorio
                                     </h4>
-                                    <ul className="list-disc list-inside space-y-1 text-sm text-neutral-300">
-                                        {validationReport.false.map((item, i) => <li key={i}>{item}</li>)}
-                                    </ul>
+                                    <div className="space-y-3">
+                                        {validationReport.false.map((item, i) => (
+                                            <div key={i} className="bg-red-500/5 border border-red-500/10 p-3 rounded-xl space-y-2">
+                                                <div className="text-sm font-medium text-neutral-300">Afirmación original: <span className="line-through opacity-60">"{item.claim}"</span></div>
+                                                {item.correction && (
+                                                    <div className="text-sm font-bold text-green-400 bg-green-400/10 p-2 rounded border border-green-400/20">
+                                                        Corrección: {item.correction}
+                                                    </div>
+                                                )}
+                                                {item.additionalInfo && <div className="text-xs text-neutral-400 italic">Info Adicional: {item.additionalInfo}</div>}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
 
                             {validationReport.doubtful?.length > 0 && (
-                                <div className="space-y-2">
+                                <div className="space-y-3">
                                     <h4 className="text-yellow-400 font-semibold flex items-center gap-2">
                                         Dudosa Veracidad / Sin fuentes claras
                                     </h4>
-                                    <ul className="list-disc list-inside space-y-1 text-sm text-neutral-300">
-                                        {validationReport.doubtful.map((item, i) => <li key={i}>{item}</li>)}
-                                    </ul>
+                                    <div className="space-y-3">
+                                        {validationReport.doubtful.map((item, i) => (
+                                            <div key={i} className="bg-yellow-500/5 border border-yellow-500/10 p-3 rounded-xl space-y-2">
+                                                <div className="text-sm font-medium text-neutral-300">Afirmación: "{item.claim}"</div>
+                                                {item.correction && (
+                                                    <div className="text-sm font-semibold text-yellow-300/80 bg-yellow-500/10 p-2 rounded border border-yellow-500/20">
+                                                        Información Verificada: {item.correction}
+                                                    </div>
+                                                )}
+                                                {item.additionalInfo && <div className="text-xs text-neutral-400 italic">Contexto: {item.additionalInfo}</div>}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
 
@@ -571,6 +677,42 @@ export default function NewPostForm() {
                         <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 font-medium flex items-center gap-3 animate-pulse">
                             <Icons.Spinner className="w-5 h-5 animate-spin" />
                             El Autor está revisando y aplicando las correcciones...
+                        </div>
+                    )}
+
+                    {revisionDiff && (
+                        <div className="space-y-4 p-6 rounded-2xl bg-neutral-900 border border-neutral-800">
+                            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+                                <h3 className="text-xl font-bold flex items-center gap-2">
+                                    <Icons.Pencil className="w-5 h-5 text-blue-400" />
+                                    Diff de Correcciones Aplicadas
+                                </h3>
+                                <button
+                                    onClick={() => setShowRevisionDiff(prev => !prev)}
+                                    className="px-3 py-1.5 text-xs rounded-lg bg-neutral-800 border border-neutral-700 text-neutral-300 hover:bg-neutral-700"
+                                >
+                                    {showRevisionDiff ? 'Ocultar Diff' : 'Mostrar Diff'}
+                                </button>
+                            </div>
+
+                            {showRevisionDiff && (
+                                <div className="max-h-[460px] overflow-auto rounded-lg border border-neutral-800 bg-neutral-950 font-mono text-xs">
+                                    {revisionDiff.map((line, idx) => (
+                                        <div
+                                            key={idx}
+                                            className={`px-3 py-1.5 whitespace-pre-wrap break-words ${
+                                                line.type === 'added'
+                                                    ? 'bg-green-500/10 text-green-300'
+                                                    : line.type === 'removed'
+                                                        ? 'bg-red-500/10 text-red-300'
+                                                        : 'text-neutral-400'
+                                            }`}
+                                        >
+                                            {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '} {line.text}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
 

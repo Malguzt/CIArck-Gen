@@ -62,3 +62,22 @@ export interface Comment {
         tags?: string[];
     };
 }
+export interface ScoredSuggestion {
+    profileId: string;
+    profileName: string;
+    title: string;
+    score: number;
+    explanation: string;
+}
+
+export interface ValidationClaim {
+    claim: string;
+    correction?: string;
+    additionalInfo?: string;
+}
+
+export interface ValidationReport {
+    confirmed: ValidationClaim[];
+    false: ValidationClaim[];
+    doubtful: ValidationClaim[];
+}

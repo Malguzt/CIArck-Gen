@@ -63,7 +63,7 @@ export async function POST(req: Request) {
                 status: 'publish' as const,
                 lang: targetLanguage,
                 translations: polylangTranslationsObject,
-                authorId: authorId,
+                authorId: authorId ? parseInt(authorId.toString(), 10) : undefined,
                 featured_media: body.featuredMedia,
             };
 

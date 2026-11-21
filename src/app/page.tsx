@@ -65,14 +65,14 @@ export default async function Home() {
           <h3 className="text-xl font-semibold mb-4 text-white">Trending Topics</h3>
           <div className="flex flex-col space-y-4">
             {trends.slice(0, 5).map((trend, i) => (
-              <div key={i} className="flex items-start justify-between group">
-                <div>
-                  <a href={trend.link} target="_blank" rel="noopener noreferrer" className="font-medium text-neutral-300 group-hover:text-blue-400 transition-colors">
+              <div key={i} className="flex items-start justify-between group gap-4">
+                <div className="min-w-0 flex-1">
+                  <a href={trend.link} target="_blank" rel="noopener noreferrer" className="font-medium text-neutral-300 group-hover:text-blue-400 transition-colors break-words">
                     {trend.title}
                   </a>
-                  <p className="text-xs text-neutral-500">{trend.source} • {new Date(trend.pubDate).toLocaleDateString()}</p>
+                  <p className="text-xs text-neutral-500 truncate">{trend.source} • {new Date(trend.pubDate).toLocaleDateString()}</p>
                 </div>
-                <Link href={`/new?topic=${encodeURIComponent(trend.title)}`} className="opacity-0 group-hover:opacity-100 p-2 text-neutral-400 hover:text-white bg-neutral-800 rounded-lg text-xs transition-opacity">
+                <Link href={`/new?topic=${encodeURIComponent(trend.title)}`} className="opacity-0 group-hover:opacity-100 p-2 text-neutral-400 hover:text-white bg-neutral-800 rounded-lg text-xs transition-opacity shrink-0">
                   Draft
                 </Link>
               </div>
