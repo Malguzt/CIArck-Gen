@@ -43,7 +43,7 @@ export async function POST(req: Request) {
                     const { grade, suggestions } = await openRouterService.editContent(editor, content, report);
                     if (grade !== undefined) recordGrade(workflowId, content, `editor:${editor.id}`, grade);
                     const { cost, unknown } = getWorkflowCost(workflowId);
-                    return { workflowId, requestedModel, model, title, content, report,
+                    return { workflowId, writerProfileId: writer?.id, requestedModel, model, title, content, report,
                         editorName: editor.name, grade, suggestions, cost, unknown };
                 });
             } catch (error) {

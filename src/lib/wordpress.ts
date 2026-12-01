@@ -1,4 +1,4 @@
-import { BlogPost, Comment, MediaItem } from './types';
+import { BlogPost, Comment, MediaItem, WordPressAuthor } from './types';
 import { observePublishedSchedules } from './model-metrics';
 import { TrendItem } from './news';
 
@@ -28,7 +28,7 @@ export class WordPressService {
 
     private mapPost(post: {
         id: number; status: BlogPost['status']; title?: { rendered: string };
-        content?: { rendered: string }; author?: number; date?: string; date_gmt?: string;
+        content?: { rendered: string }; author?: number; date?: string; date_gmt?: string; link?: string;
         lang?: string; translations?: Record<string, number>; featured_media?: number;
         _embedded?: { 'wp:featuredmedia'?: { source_url?: string }[] };
     }): BlogPost {
@@ -39,6 +39,7 @@ export class WordPressService {
             status: post.status,
             authorId: post.author,
             date: post.date,
+            link: post.link,
             dateGmt: post.date_gmt ? `${post.date_gmt.replace(/Z$/, '')}Z` : undefined,
             lang: post.lang || undefined,
             translations: post.translations,
@@ -65,6 +66,50 @@ export class WordPressService {
 
     setPublicationDate(id: number, dateGmt: string, status: 'publish' | 'future'): Promise<BlogPost> {
         return this.requestPost(`posts/${id}`, { status, date_gmt: dateGmt });
+    }
+
+    private async getCollection<T>(endpoint: string, maxPages = Infinity): Promise<{ items: T[]; total: number }> {
+        if (!this.baseUrl || !this.authHeader) throw new Error('WordPress API credentials or URL missing.');
+        const items: T[] = [];
+        let pages = 1;
+        let total = 0;
+        for (let page = 1; page <= Math.min(pages, maxPages); page++) {
+            const response = await fetch(this.getApiUrl(`${endpoint}&per_page=100&page=${page}`), {
+                headers: { Authorization: this.authHeader },
+                signal: AbortSignal.timeout(15000),
+                cache: 'no-store',
+            });
+            if (!response.ok) throw new Error(`WordPress returned HTTP ${response.status} for ${endpoint.split('?')[0]}.`);
+            const batch: T[] = await response.json();
+            items.push(...batch);
+            pages = Number(response.headers.get('x-wp-totalpages')) || 1;
+            total = Number(response.headers.get('x-wp-total')) || items.length;
+        }
+        return { items, total };
+    }
+
+    async getAuthors(): Promise<WordPressAuthor[]> {
+        const { items } = await this.getCollection<WordPressAuthor>('users?who=authors&context=edit&_fields=id,name');
+        return items;
+    }
+
+    setPostAuthor(postId: number, authorId: number): Promise<BlogPost> {
+        return this.requestPost(`posts/${postId}`, { author: authorId });
+    }
+
+    async getEditorialPosts(): Promise<BlogPost[]> {
+        const { items } = await this.getCollection<Parameters<WordPressService['mapPost']>[0]>(
+            'posts?status=publish,draft,future,pending&_fields=id,title,status,date,date_gmt,author,lang,translations,link,featured_media',
+        );
+        const posts = items.map(post => this.mapPost(post));
+        observePublishedSchedules(posts);
+        return posts;
+    }
+
+    getEditorialComments() {
+        return this.getCollection<{ id: number; post: number; date_gmt: string; content: { rendered: string } }>(
+            'comments?status=approve&_fields=id,post,date_gmt,content', 2,
+        );
     }
 
     async getPosts(lang: string = '', strict = false): Promise<BlogPost[]> {
@@ -306,12 +351,11 @@ export class WordPressService {
     async getPostMedia(postId: number): Promise<MediaItem[]> {
         if (!this.baseUrl) return [];
         try {
-            const response = await fetch(this.getApiUrl(`media?parent=${postId}`), {
-                headers: this.authHeader ? { 'Authorization': this.authHeader } : {},
-            });
-            if (!response.ok) return [];
-            const data = await response.json();
-            return data.map((item: any) => ({
+            const { items: data } = await this.getCollection<{
+                id: number; source_url: string; title?: { rendered: string }; alt_text?: string;
+                mime_type: string; media_details?: MediaItem['media_details'];
+            }>(`media?parent=${postId}`);
+            return data.map(item => ({
                 id: item.id,
                 source_url: item.source_url,
                 title: item.title?.rendered || '',

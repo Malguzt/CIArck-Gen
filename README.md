@@ -34,3 +34,12 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Google Analytics en el escritorio de la editora
+
+Para incluir los resultados por versión de cada artículo, configura GA4 en el servidor:
+
+1. Habilita **Google Analytics Data API** en Google Cloud. Crea una cuenta de servicio y agrégala como **Lector** en la propiedad de GA4.
+2. Configura `GA4_PROPERTY_ID` con el ID **numérico** de la propiedad.
+3. Configura `GOOGLE_APPLICATION_CREDENTIALS` con la ruta de la clave JSON de la cuenta de servicio, accesible al servidor o montada dentro del contenedor. También puedes inyectar el JSON compacto como secreto del servidor en `GA4_SERVICE_ACCOUNT_JSON`. Guarda la clave fuera del repositorio.
+4. Reinicia CIArck-Gen y pulsa **Do the think**. La consulta compara los últimos 28 días completos con los 28 anteriores y relaciona los resultados por el enlace de cada versión de WordPress.

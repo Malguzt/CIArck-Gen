@@ -2,6 +2,7 @@ import type { ModelTask } from './model-metrics';
 
 const POLICIES = {
     writing: ['openai/gpt-3.5-turbo', 'openrouter/auto', 'openai/gpt-4o-mini'],
+    editorialDesk: ['openai/gpt-4o', 'openai/gpt-4o-mini'],
     scheduling: ['perplexity/sonar-pro', 'perplexity/sonar'],
     translation: ['openai/gpt-4o', 'openai/gpt-4o-mini'],
     verification: ['perplexity/sonar-pro', 'perplexity/sonar'],

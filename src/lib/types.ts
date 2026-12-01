@@ -24,6 +24,7 @@ export interface BlogPost {
     authorId?: number;
     date?: string;
     dateGmt?: string;
+    link?: string;
     lang?: string;
     translations?: Record<string, number>;
     featured_media?: number;
@@ -41,6 +42,11 @@ export interface MediaItem {
         height: number;
         file: string;
     };
+}
+
+export interface WordPressAuthor {
+    id: number;
+    name: string;
 }
 
 export interface Profile {
@@ -88,6 +94,7 @@ export interface ValidationReport {
 }
 
 export interface ModelComparison {
+    writerProfileId?: string;
     workflowId: string;
     requestedModel: string;
     model?: string;

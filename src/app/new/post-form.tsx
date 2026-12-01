@@ -81,6 +81,7 @@ export default function NewPostForm() {
     const [workflowId, setWorkflowId] = useState<string>();
     const [model, setModel] = useState('');
     const [profileId, setProfileId] = useState('');
+    const [creditedProfileId, setCreditedProfileId] = useState<string>();
     const [profiles, setProfiles] = useState<Profile[]>([]);
     const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string }[]>([]);
     const [preferredIds, setPreferredIds] = useState<string[]>([]);
@@ -128,6 +129,7 @@ export default function NewPostForm() {
         const existing = existingPosts.find(p => p.id === postId);
         if (!existing) return;
         setWorkflowId(undefined);
+        setCreditedProfileId(existing.authorId ? profiles.find(profile => profile.wordpressAuthorId === existing.authorId)?.id : undefined);
         setSelectedExistingPostId(postId);
         setGeneratedContent({ title: existing.title, content: existing.content });
         clearReviewState();
@@ -196,6 +198,7 @@ export default function NewPostForm() {
 
             const data = await res.json();
             setGeneratedContent(data);
+            setCreditedProfileId(profileId || undefined);
             setSelectedExistingPostId(null);
             clearReviewState();
         } catch (err) {
@@ -229,6 +232,7 @@ export default function NewPostForm() {
     const useComparedDraft = (draft: ModelComparison) => {
         clearReviewState();
         setWorkflowId(draft.workflowId);
+        setCreditedProfileId(draft.writerProfileId);
         setSelectedExistingPostId(null);
         setGeneratedContent({ title: draft.title, content: draft.content });
         setValidationReport(draft.report);
@@ -319,7 +323,7 @@ export default function NewPostForm() {
     };
 
     const handleRequestRevision = async () => {
-        if (!generatedContent?.content || !profileId) return;
+        if (!generatedContent?.content || !(creditedProfileId || profileId)) return;
 
         setIsRevising(true);
         setError('');
@@ -335,7 +339,7 @@ export default function NewPostForm() {
                     content: generatedContent.content,
                     validationReport: validationReport,
                     editorSuggestions: editorSuggestions,
-                    profileId: profileId 
+                    profileId: creditedProfileId || profileId
                 }),
             });
             
@@ -360,7 +364,6 @@ export default function NewPostForm() {
         if (!generatedContent) return;
         setIsPublishing(true);
         try {
-            const selectedProfile = profiles.find(p => p.id === profileId);
             const res = await fetch('/api/publish', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -370,13 +373,12 @@ export default function NewPostForm() {
                     content: generatedContent.content,
                     status,
                     postId: mode === 'existing' ? selectedExistingPostId : undefined,
-                    authorId: selectedProfile?.wordpressAuthorId,
+                    profileId: mode === 'new' ? creditedProfileId : undefined,
                 }),
             });
 
-            if (!res.ok) throw new Error('Publishing failed');
-
             const post = await res.json();
+            if (!res.ok) throw new Error(post.error || 'Publishing failed');
             if (openSchedule && post.id) {
                 router.push(`/translations?postId=${post.id}`);
                 return;
@@ -387,7 +389,7 @@ export default function NewPostForm() {
             alert(mode === 'existing' ? `Existing post ${actionLabel} successfully!` : `Post ${actionLabel} successfully!`);
             router.push('/');
         } catch (err) {
-            setError('Failed to publish post.');
+            setError(err instanceof Error ? err.message : 'Failed to publish post.');
         } finally {
             setIsPublishing(false);
         }
@@ -407,6 +409,7 @@ export default function NewPostForm() {
                                 setMode('new');
                                 setComparisonResults([]);
                                 setWorkflowId(undefined);
+                                setCreditedProfileId(undefined);
                                 setSelectedExistingPostId(null);
                                 setGeneratedContent(null);
                                 clearReviewState();
@@ -426,6 +429,7 @@ export default function NewPostForm() {
                                 setMode('existing');
                                 setComparisonResults([]);
                                 setWorkflowId(undefined);
+                                setCreditedProfileId(undefined);
                                 setGeneratedContent(null);
                                 clearReviewState();
                                 setError('');
@@ -678,6 +682,11 @@ export default function NewPostForm() {
                 )}
             </div>
 
+            {generatedContent && mode === 'new' && creditedProfileId && (
+                <p className="text-sm text-neutral-300">
+                    Autor del borrador: {profiles.find(profile => profile.id === creditedProfileId)?.name}
+                </p>
+            )}
             {generatedContent && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <div className="p-6 rounded-2xl bg-neutral-900 border border-neutral-800">

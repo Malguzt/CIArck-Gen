@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BlogPost, ValidationReport } from './types';
 
-export type ModelTask = 'writing' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
+export type ModelTask = 'writing' | 'editorialDesk' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
     'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
 
@@ -34,7 +34,7 @@ export function metricPostId(value: unknown): number | undefined {
     return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
-export function withModelMetrics<T>(scope: Scope, fn: () => Promise<T>): Promise<T> {
+export function withModelMetrics<T>(scope: Scope & { model?: string }, fn: () => Promise<T>): Promise<T> {
     return context.run(scope, fn);
 }
 
@@ -251,9 +251,42 @@ export function getEditorialMetrics() {
         score: 0.75 * model.quality / 10 + 0.25 * (lowestCost + 0.001) / (model.averageCost + 0.001),
     })).sort((a, b) => b.score - a.score);
 
+    const reviewedPosts = [...workflows].flatMap(([id, postId]) => {
+        const draft = workflowDrafts.get(id)?.at(-1);
+        if (!draft) return [];
+        const grades = [...(workflowGrades.get(id)?.values() ?? [])].filter(grade => grade.hash === draft.hash);
+        if (!grades.length) return [];
+        const editorial = grades.filter(grade => grade.grader !== 'verification');
+        return [{
+            id: postId, model: draft.model,
+            editorialGrade: editorial.length ? mean(editorial.map(grade => grade.score)) : undefined,
+            factualGrade: grades.find(grade => grade.grader === 'verification')?.score,
+        }];
+    });
+    const allCalls = events.filter((event): event is Usage => event.kind === 'call');
+    const callsByModel = new Map<string, Usage[]>();
+    for (const call of allCalls) {
+        const id = call.model ?? call.requestedModel;
+        const calls = callsByModel.get(id) ?? [];
+        calls.push(call);
+        callsByModel.set(id, calls);
+    }
+    const modelUsage = [...callsByModel].map(([id, calls]) => ({
+        id,
+        attempts: calls.length,
+        failed: calls.filter(call => !call.ok).length,
+        cost: calls.reduce((total, call) => total + (call.cost ?? 0), 0),
+        unpriced: calls.filter(call => call.cost === undefined).length,
+        averageMs: mean(calls.map(call => call.durationMs)),
+        promptTokens: calls.reduce((total, call) => total + (call.promptTokens ?? 0), 0),
+        completionTokens: calls.reduce((total, call) => total + (call.completionTokens ?? 0), 0),
+    }));
+
     return {
         models,
         recommendations,
+        reviewedPosts,
+        modelUsage,
         posts: [...postCalls].reverse().map(([id, calls]) => ({
             id, title: posts.get(id)?.title ?? `WordPress #${id}`,
             published: posts.get(id)?.published, ...summarize(calls),

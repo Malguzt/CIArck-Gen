@@ -31,8 +31,7 @@ export async function GET(request: Request) {
 
                     // Memory Management: Save any requested new memories
                     if (result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {
-                        profile.memories = [...(profile.memories || []), ...result.newMemories];
-                        await profilesService.saveProfile(profile);
+                        await profilesService.addMemories(profile.id, result.newMemories);
                     }
                 }
             })

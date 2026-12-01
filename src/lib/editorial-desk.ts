@@ -1,0 +1,197 @@
+import { analysisService } from './analysis';
+import { getDeskRuns, saveDeskRun, type DeskNote, type DeskRun } from './editorial-desk-store';
+import { getArticleAnalytics } from './google-analytics';
+import { getImageFeedback } from './image-feedback';
+import { getEditorialMetrics } from './model-metrics';
+import { openRouterService } from './openrouter';
+import type { Profile } from './types';
+import { wordpressService } from './wordpress';
+
+function digest(text: string, size: number) {
+    return text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, size);
+}
+
+function counts<T>(values: T[], key: (value: T) => string) {
+    const totals: Record<string, number> = Object.create(null);
+    for (const item of values) {
+        const group = key(item);
+        totals[group] = (totals[group] ?? 0) + 1;
+    }
+    return totals;
+}
+
+function object(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function text(value: unknown, max: number) {
+    return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function notes(value: unknown): DeskNote[] {
+    if (!Array.isArray(value)) return [];
+    return value.slice(0, 15).flatMap(item => {
+        const { area, finding, evidence, action } = object(item);
+        if (area !== 'editorial' && area !== 'blog' && area !== 'sistema' && area !== 'imagenes') return [];
+        const note: DeskNote = { area, finding: text(finding, 700), evidence: text(evidence, 700), action: text(action, 700) };
+        return note.finding && note.action && note.evidence ? [note] : [];
+    });
+}
+
+export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: Profile[]): Promise<DeskRun> {
+    const previous = getDeskRuns().find(item => item.status === 'complete');
+    const [postResult, commentsResult] = await Promise.allSettled([
+        wordpressService.getEditorialPosts(),
+        wordpressService.getEditorialComments(),
+    ]);
+    const posts = postResult.status === 'fulfilled' ? postResult.value : [];
+    const analytics = await getArticleAnalytics(posts).catch(error => {
+        // Do not expose credential parsing details through logs or the report.
+        console.warn('GA4 could not be read:', error instanceof Error ? error.name : 'unknown error');
+        return undefined;
+    });
+    const images = getImageFeedback();
+    const comments = commentsResult.status === 'fulfilled' ? commentsResult.value.items : [];
+    const analyses = await analysisService.getAnalyses(comments.map(comment => comment.id));
+    const modelMetrics = getEditorialMetrics();
+    const catalog = new Map(posts.flatMap(post => post.id ? [[post.id, post] as const] : []));
+    const commentCounts = counts(comments, comment => String(comment.post));
+    const grades = new Map(modelMetrics.reviewedPosts.map(post => [post.id, post]));
+    const seen = new Set<number>();
+    const originals = posts.filter(post => {
+        if (post.status !== 'publish' || !post.id) return false;
+        const id = Math.min(post.id, ...Object.values(post.translations ?? {}));
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+
+    const traffic = [...(analytics?.articles ?? [])].map(([id, periods]) => ({ id, ...periods }));
+    const changes = traffic.filter(item => item.current && (item.previous?.views ?? 0) >= 20)
+        .sort((a, b) => (a.current!.views / a.previous!.views) - (b.current!.views / b.previous!.views));
+    const byTraffic = [...traffic].sort((a, b) => (b.current?.views ?? 0) - (a.current?.views ?? 0));
+    const trafficSample = [...new Map([...changes.slice(0, 8), ...byTraffic.slice(0, 12)].map(item => [item.id, item])).values()];
+    const imageReasons = counts(images.discarded, image => image.reason ?? 'sin motivo');
+    run.visuals = { generated: images.generated, discarded: images.discarded.length, reasons: imageReasons, byModel: images.byModel };
+    if (analytics?.status === 'ready') {
+        run.traffic = {
+            matched: traffic.length,
+            articles: trafficSample.map(item => ({ ...item, title: digest(catalog.get(item.id)?.title ?? '', 200) })),
+        };
+    }
+
+    run.coverage = [
+        postResult.status === 'fulfilled' ? `${posts.length} versiones en WordPress · ${originals.length} grupos publicados` :
+            'No se pudo leer el catálogo de WordPress.',
+        commentsResult.status === 'fulfilled' ? `${comments.length} comentarios aprobados recientes de ${commentsResult.value.total} en total` :
+            'No se pudieron consultar los comentarios de WordPress.',
+        `${modelMetrics.modelUsage.length} modelos registrados · ${modelMetrics.reviewedPosts.length} borradores con evaluación asociada`,
+        analytics?.status === 'ready' ?
+            `GA4 · ${traffic.length} versiones con datos por URL · últimos 28 días completos frente a los 28 anteriores` :
+            analytics?.status === 'unconfigured' ? 'GA4 no está configurado. Sin datos de tráfico.' :
+                'No se pudo consultar GA4. Revisa la propiedad y los permisos de la cuenta de servicio.',
+        `${images.generated} imágenes generadas registradas · ${images.discarded.length} descartes activos`,
+        'Los comentarios son una muestra de participación.',
+    ];
+
+    const candidates = [...new Set([
+        ...modelMetrics.reviewedPosts.toSorted((a, b) =>
+            Math.min(a.editorialGrade ?? 10, a.factualGrade ?? 10) - Math.min(b.editorialGrade ?? 10, b.factualGrade ?? 10))
+            .map(post => post.id),
+        ...changes.slice(0, 12).map(item => item.id),
+        ...images.discarded.map(image => image.postId),
+        ...byTraffic.slice(0, 12).map(item => item.id),
+        ...Object.entries(commentCounts).sort((a, b) => b[1] - a[1]).map(([id]) => Number(id)),
+        ...originals.map(post => post.id!),
+        ...posts.map(post => post.id!),
+    ])].filter(id => catalog.has(id)).slice(0, 70);
+
+    const currentWriters = writers.map(writer => ({
+        profileId: writer.id, name: writer.name, role: writer.role, style: writer.style, authorId: writer.wordpressAuthorId,
+    }));
+
+    const overview = {
+        coverage: run.coverage,
+        versionsByStatus: counts(posts, post => post.status),
+        publishedVersionsByLanguage: counts(posts.filter(post => post.status === 'publish'), post => post.lang ?? 'sin idioma'),
+        publishedArticlesByAuthor: counts(originals, post => String(post.authorId ?? 'desconocido')),
+        publishedArticlesByMonth: counts(originals, post => post.date?.slice(0, 7) ?? 'desconocido'),
+        commentTags: counts(comments.flatMap(comment => analyses[comment.id]?.tags ?? []), value => value),
+        recentCommentSample: comments.slice(0, 24).map(comment => ({
+            id: comment.id, postId: comment.post, text: digest(comment.content.rendered, 450),
+        })),
+        visualMetrics: { ...run.visuals,
+            recentDiscards: images.discarded.slice(-35).reverse(),
+        },
+        analytics: { coverage: run.traffic?.matched ?? 0, comparison: run.traffic?.articles },
+        modelUsage: modelMetrics.modelUsage,
+        modelQuality: modelMetrics.models,
+        articles: candidates.map(id => {
+            const post = catalog.get(id)!;
+            const usage = modelMetrics.posts.find(item => item.id === id);
+            const feature = images.featured.get(id);
+            return {
+                traffic: analytics?.articles.get(id),
+                featuredMediaId: post.featured_media || undefined,
+                latestRecordedCoverChange: feature?.mediaId === post.featured_media ? feature?.at : undefined,
+                discardedImages: images.discarded.filter(image => image.postId === id).length,
+                id, title: digest(post.title, 200), authorId: post.authorId, lang: post.lang,
+                status: post.status, date: post.date, recentComments: commentCounts[id] ?? 0,
+                draftReview: grades.get(id), cost: usage?.cost, unpriced: usage?.unknown,
+                rewrites: usage?.stages.find(stage => stage.task === 'revision')?.calls,
+            };
+        }),
+        writers: currentWriters,
+        previousNotes: previous?.notes,
+    };
+
+    const plan = object(await openRouterService.thinkAsEditor(editor, `
+Primero identifica hallazgos y anota mejoras sobre línea editorial, blog, sistema e imágenes. Prioriza la línea editorial.
+Cuando haya señales visuales, analiza motivos de descarte y modelos con sus tamaños de muestra. Propón pruebas de portada, instrucciones visuales o mejoras de traducción del texto en imágenes.
+Contrasta tráfico, tiempo de interacción y eventos clave de GA4 entre ventanas comparables por URL y versión. Una fila ausente significa dato no disponible. Una portada y un resultado de tráfico coincidentes no prueban causalidad. Distingue correlaciones, antigüedad y volumen de muestra de resultados de experimentos.
+Decide si necesitas releer hasta cuatro artículos de la lista, por ejemplo por caída de tráfico, baja nota editorial, retrabajo o comentarios repetidos. Una ausencia de comentarios no demuestra un resultado pobre.
+Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID que lo sustenta","action":"mejora concreta"}],"readings":[{"id":123,"reason":"motivo"}]}. Puedes devolver readings vacío.`,
+    overview));
+
+    const selected = new Map<number, string>();
+    for (const candidate of Array.isArray(plan.readings) ? plan.readings : []) {
+        const { id, reason } = object(candidate);
+        if (typeof id === 'number' && candidates.includes(id)) selected.set(id, text(reason, 400));
+        if (selected.size >= 4) break;
+    }
+    run.status = 'reading';
+    run.notes = notes(plan.notes);
+    run.readings = [...selected].map(([id, reason]) => ({ id, title: catalog.get(id)!.title, reason }));
+    saveDeskRun(run);
+
+    const reread = await Promise.all(run.readings.map(async entry => {
+        const post = await wordpressService.getPost(entry.id).catch(() => null);
+        return {
+            ...entry,
+            content: post ? digest(post.content, 5500) : 'Artículo no disponible',
+            comments: comments.filter(comment => comment.post === entry.id).slice(0, 12).map(comment => ({
+                id: comment.id, text: digest(comment.content.rendered, 500),
+            })),
+        };
+    }));
+
+    const result = object(await openRouterService.thinkAsEditor(editor, `
+Cierra tu análisis, revisa las notas provisionales con las relecturas y conserva las mejoras visuales verificables cuando haya evidencia. Si la portada y los resultados de GA4 cambian juntos, propón una prueba en lugar de atribuir causalidad. Celebra un cierre editorial: un mensaje al equipo y una indicación personalizada para cada escritor.
+Usa el profileId exacto de cada escritor. Da un cambio accionable de redacción para su próximo borrador. Si no hay evidencia atribuible, propón un experimento explícito para su especialidad en vez de inventar desempeño.
+Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID observable","action":"mejora concreta"}],"meeting":"mensaje breve a los escritores","writers":[{"profileId":"id exacto","feedback":"orientación personalizada"}]}.`,
+    { overview, preliminaryNotes: run.notes, reread }));
+
+    const feedback = new Map((Array.isArray(result.writers) ? result.writers : []).map(item => {
+        const entry = object(item);
+        return [entry.profileId, text(entry.feedback, 1200)];
+    }));
+    const meeting = text(result.meeting, 2500);
+    const finalNotes = notes(result.notes);
+    if (!meeting || !finalNotes.length || writers.some(writer => !feedback.get(writer.id))) {
+        throw new Error('La editora devolvió un informe incompleto. Las notas preliminares quedaron guardadas.');
+    }
+    return {
+        ...run, status: 'complete', notes: finalNotes, meeting,
+        writers: writers.map(writer => ({ profileId: writer.id, name: writer.name, feedback: feedback.get(writer.id)! })),
+    };
+}

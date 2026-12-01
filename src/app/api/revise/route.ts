@@ -23,8 +23,7 @@ export async function POST(req: Request) {
 
         // Memory Management: Save any requested new memories for the Writer
         if (result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {
-            profileObj.memories = [...(profileObj.memories || []), ...result.newMemories];
-            await profilesService.saveProfile(profileObj);
+            await profilesService.addMemories(profileObj.id, result.newMemories);
         }
 
         return NextResponse.json({ revisedContent: result.revisedContent });

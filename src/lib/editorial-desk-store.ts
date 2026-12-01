@@ -1,0 +1,59 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { TrafficComparison } from './google-analytics';
+
+export interface DeskNote {
+    area: 'editorial' | 'blog' | 'sistema' | 'imagenes';
+    finding: string;
+    evidence: string;
+    action: string;
+}
+
+export interface WriterFeedback {
+    profileId: string;
+    name: string;
+    feedback: string;
+}
+
+export interface DeskRun {
+    id: string;
+    startedAt: string;
+    editorName: string;
+    status: 'gathering' | 'reading' | 'complete' | 'failed';
+    coverage?: string[];
+    notes: DeskNote[];
+    visuals?: { generated: number; discarded: number; reasons: Record<string, number>; byModel?: Record<string, { generated: number; discarded: number }> };
+    traffic?: { matched: number; articles: (TrafficComparison & { id: number; title: string })[] };
+    readings?: { id: number; title: string; reason: string }[];
+    meeting?: string;
+    writers?: WriterFeedback[];
+    error?: string;
+}
+
+const folder = path.join(process.cwd(), 'data', 'editorial-desk');
+
+export function saveDeskRun(run: DeskRun) {
+    mkdirSync(folder, { recursive: true });
+    const target = path.join(folder, `${run.id}.json`);
+    const temp = `${target}.${randomUUID()}.tmp`;
+    writeFileSync(temp, JSON.stringify(run, null, 2), { flag: 'wx' });
+    renameSync(temp, target);
+}
+
+export function getDeskRuns(): DeskRun[] {
+    try {
+        return readdirSync(folder).filter(name => name.endsWith('.json')).map(name =>
+            JSON.parse(readFileSync(path.join(folder, name), 'utf8')) as DeskRun)
+            .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Could not read editorial reports:', error);
+        return [];
+    }
+}
+
+export function writerFeedback(profileId: string): string | undefined {
+    const reports = getDeskRuns();
+    return reports.find(run => run.status === 'complete' && run.writers?.some(writer => writer.profileId === profileId))
+        ?.writers?.find(writer => writer.profileId === profileId)?.feedback;
+}

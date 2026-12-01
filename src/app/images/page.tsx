@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Icons } from '@/components/Icons';
 import { BlogPost, MediaItem } from '@/lib/types';
 
@@ -8,6 +8,14 @@ type PostGroup = {
     representative: BlogPost;
     langs: Record<string, number>;
 };
+
+const DISCARD_REASONS = {
+    off_topic: 'Off topic',
+    style: 'Style mismatch',
+    text: 'Text or translation error',
+    artifact: 'Visual artifact',
+    other: 'Other',
+} as const;
 
 const SUPPORTED_LANGUAGE_OPTIONS = [
     { code: 'es', label: 'Spanish' },
@@ -25,6 +33,14 @@ export default function ImagesPage() {
     const [posts, setPosts] = useState<BlogPost[]>([]);
     const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
     const [media, setMedia] = useState<MediaItem[]>([]);
+    const [discarded, setDiscarded] = useState<Record<number, string | undefined>>({});
+    const [showDiscarded, setShowDiscarded] = useState(false);
+    const [discardTarget, setDiscardTarget] = useState<MediaItem>();
+    const [discardReason, setDiscardReason] = useState('');
+    const [savingFeedback, setSavingFeedback] = useState(false);
+    const mediaRequest = useRef(0);
+    const activePost = useRef<number | null>(null);
+    const visibleMedia = media.filter(item => (item.id in discarded) === showDiscarded);
     const [isLoadingPosts, setIsLoadingPosts] = useState(true);
     const [isLoadingMedia, setIsLoadingMedia] = useState(false);
     const [isGeneratingPrompt, setIsGeneratingPrompt] = useState(false);
@@ -56,19 +72,57 @@ export default function ImagesPage() {
     };
 
     const fetchMedia = async (postId: number) => {
+        const request = ++mediaRequest.current;
+        if (activePost.current !== postId) {
+            setShowDiscarded(false);
+            setDiscardTarget(undefined);
+            setGeneratedPrompt('');
+        }
+        activePost.current = postId;
         setIsLoadingMedia(true);
         setSelectedPostId(postId);
-        setGeneratedPrompt('');
         try {
             const res = await fetch(`/api/media?postId=${postId}`);
             const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            if (request !== mediaRequest.current) return;
             setMedia(data.media || []);
-        } catch (err) {
-            setError('Failed to load media');
+            setDiscarded(Object.fromEntries((data.discarded ?? []).map((item: { mediaId: number; reason?: string }) =>
+                [item.mediaId, item.reason])));
+        } catch {
+            if (request === mediaRequest.current) {
+                setMedia([]);
+                setDiscarded({});
+                setError('Failed to load media');
+            }
         } finally {
-            setIsLoadingMedia(false);
+            if (request === mediaRequest.current) setIsLoadingMedia(false);
         }
     };
+
+    async function saveFeedback(item: MediaItem, action: 'discarded' | 'restored') {
+        const postId = selectedPostId;
+        if (!postId) return;
+        setSavingFeedback(true);
+        setError('');
+        try {
+            const response = await fetch('/api/media', {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ postId, mediaId: item.id, action,
+                    reason: action === 'discarded' ? discardReason || undefined : undefined }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
+            if (activePost.current === postId) {
+                setDiscardTarget(undefined);
+                await fetchMedia(postId);
+            }
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Could not save image feedback');
+        } finally {
+            setSavingFeedback(false);
+        }
+    }
 
     const getGroupedPosts = (): PostGroup[] => {
         const grouped: PostGroup[] = [];
@@ -190,7 +244,8 @@ export default function ImagesPage() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ 
-                        base64Data: data.imageUrl, 
+                        base64Data: data.imageUrl,
+                        generated: true, model: data.model,
                         fileName: `ai-gen-${Date.now()}.png`, 
                         postId: selectedPostId 
                     }),
@@ -249,7 +304,7 @@ export default function ImagesPage() {
                     const transPromptRes = await fetch('/api/images/translate-prompt', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ description: descData.description, targetLanguage, postId: selectedPostId }),
+                        body: JSON.stringify({ description: descData.description, targetLanguage, postId: targetPostId }),
                     });
                     const transData = await transPromptRes.json();
                     if (transData.error) throw new Error(transData.error);
@@ -270,6 +325,7 @@ export default function ImagesPage() {
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             base64Data: genData.imageUrl,
+                            generated: true, model: genData.model,
                             fileName: `translated-${mediaItem.id}-${targetLanguage}.png`,
                             postId: targetPostId
                         }),
@@ -495,9 +551,10 @@ export default function ImagesPage() {
                                     <Icons.Image className="w-5 h-5 text-neutral-500" />
                                     Post Assets
                                 </h4>
-                                <span className="text-xs text-neutral-500 bg-neutral-900 px-3 py-1 rounded-full border border-neutral-800">
-                                    {media.length} items
-                                </span>
+                                <button type="button" onClick={() => setShowDiscarded(value => !value)}
+                                    className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-300">
+                                    {showDiscarded ? 'Show active images' : `Show discarded (${Object.keys(discarded).length})`}
+                                </button>
                             </div>
                             
                             {isLoadingMedia ? (
@@ -506,17 +563,29 @@ export default function ImagesPage() {
                                         <div key={i} className="aspect-square bg-neutral-900 border border-neutral-800 rounded-3xl animate-pulse" />
                                     ))}
                                 </div>
-                            ) : media.length > 0 ? (
+                            ) : visibleMedia.length > 0 ? (
                                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-6">
-                                    {media.map(item => (
+                                    {visibleMedia.map(item => (
                                         <div key={item.id} className="group relative aspect-square bg-neutral-900 border border-neutral-800 rounded-3xl overflow-hidden shadow-lg hover:shadow-2xl hover:border-blue-500/30 transition-all duration-500">
                                             <img src={item.source_url} alt={item.alt_text} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                                            {showDiscarded ? (
+                                                <div className="absolute inset-x-0 bottom-0 space-y-2 bg-neutral-950/90 p-3 text-sm">
+                                                    <p>{DISCARD_REASONS[discarded[item.id] as keyof typeof DISCARD_REASONS] || 'Discarded'}</p>
+                                                    <button type="button" onClick={() => void saveFeedback(item, 'restored')} disabled={savingFeedback}
+                                                        className="rounded bg-neutral-800 px-3 py-1 text-white">Restore</button>
+                                                </div>
+                                            ) : selectedPost?.featured_media !== item.id && (
+                                                <button type="button" onClick={() => { setDiscardReason(''); setDiscardTarget(item); }}
+                                                    className="absolute right-3 top-3 z-10 rounded-lg bg-neutral-950/85 px-2 py-1 text-xs text-white">
+                                                    Discard
+                                                </button>
+                                            )}
                                             {selectedPost?.featured_media === item.id && (
                                                 <div className="absolute top-3 left-3 px-2 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider">
                                                     Featured
                                                 </div>
                                             )}
-                                            <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-6 translate-y-4 group-hover:translate-y-0">
+                                            {!showDiscarded && <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-6 translate-y-4 group-hover:translate-y-0">
                                                 <div className="text-xs font-bold text-white mb-1 truncate">{item.title}</div>
                                                 <div className="text-[10px] text-neutral-400 mb-4 flex items-center gap-2">
                                                     <span>{item.media_details?.width}x{item.media_details?.height}</span>
@@ -539,7 +608,7 @@ export default function ImagesPage() {
                                                     {isTranslating ? <Icons.Spinner className="w-4 h-4 animate-spin" /> : <Icons.Languages className="w-4 h-4" />}
                                                     Translate (Choose Langs)
                                                 </button>
-                                            </div>
+                                            </div>}
                                         </div>
                                     ))}
                                 </div>
@@ -548,8 +617,8 @@ export default function ImagesPage() {
                                     <div className="w-20 h-20 rounded-full bg-neutral-800/30 flex items-center justify-center mb-4">
                                         <Icons.Image className="w-10 h-10 opacity-20" />
                                     </div>
-                                    <h4 className="text-white font-bold mb-1">Galley is Empty</h4>
-                                    <p className="max-w-[240px] mx-auto text-sm leading-relaxed">No visuals attached to this entry yet. Start by generating an AI prompt.</p>
+                                    <h4 className="text-white font-bold mb-1">{showDiscarded ? 'No discarded images' : 'No active images'}</h4>
+                                    <p className="max-w-[240px] mx-auto text-sm leading-relaxed">{showDiscarded ? 'Images you discard appear here.' : 'Generate an image or check the discarded gallery.'}</p>
                                 </div>
                             )}
                         </div>
@@ -578,6 +647,28 @@ export default function ImagesPage() {
                 </div>
             )}
 
+            {discardTarget && (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
+                    <div role="dialog" aria-modal="true" aria-label="Discard image"
+                        className="w-full max-w-sm space-y-4 rounded-xl border border-neutral-700 bg-neutral-900 p-5">
+                        <h3 className="text-lg font-semibold text-white">Discard image</h3>
+                        <label className="block text-sm text-neutral-300">
+                            Reason (optional)
+                            <select value={discardReason} onChange={event => setDiscardReason(event.target.value)}
+                                className="mt-1 block w-full rounded bg-neutral-800 p-2">
+                                <option value="">No reason selected</option>
+                                {Object.entries(DISCARD_REASONS).map(([reason, label]) => <option key={reason} value={reason}>{label}</option>)}
+                            </select>
+                        </label>
+                        <div className="flex justify-end gap-2">
+                            <button type="button" disabled={savingFeedback} onClick={() => setDiscardTarget(undefined)}
+                                className="rounded px-3 py-2 text-sm text-neutral-300">Cancel</button>
+                            <button type="button" disabled={savingFeedback} onClick={() => void saveFeedback(discardTarget, 'discarded')}
+                                className="rounded bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50">Discard</button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {featuredPickerMedia && selectedGroup && (
                 <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
                     <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-2xl p-5 space-y-4 shadow-2xl">

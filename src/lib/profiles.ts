@@ -16,7 +16,7 @@ export class ProfilesService {
         }
     }
 
-    async getProfiles(): Promise<Profile[]> {
+    private readProfiles(): Profile[] {
         this.ensureDataDir();
         try {
             const data = fs.readFileSync(PROFILES_FILE, 'utf-8');
@@ -27,13 +27,17 @@ export class ProfilesService {
         }
     }
 
+    async getProfiles(): Promise<Profile[]> {
+        return this.readProfiles();
+    }
+
     async getProfile(id: string): Promise<Profile | undefined> {
-        const profiles = await this.getProfiles();
+        const profiles = this.readProfiles();
         return profiles.find(p => p.id === id);
     }
 
     async saveProfile(profile: Profile): Promise<Profile> {
-        const profiles = await this.getProfiles();
+        const profiles = this.readProfiles();
         const index = profiles.findIndex(p => p.id === profile.id);
 
         if (index >= 0) {
@@ -46,8 +50,16 @@ export class ProfilesService {
         return profile;
     }
 
+    async addMemories(id: string, memories: string[]): Promise<void> {
+        const profiles = this.readProfiles();
+        const profile = profiles.find(candidate => candidate.id === id);
+        if (!profile) return;
+        profile.memories = [...new Set([...(profile.memories ?? []), ...memories])];
+        fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2));
+    }
+
     async deleteProfile(id: string): Promise<void> {
-        const profiles = await this.getProfiles();
+        const profiles = this.readProfiles();
         const filtered = profiles.filter(p => p.id !== id);
         fs.writeFileSync(PROFILES_FILE, JSON.stringify(filtered, null, 2));
     }

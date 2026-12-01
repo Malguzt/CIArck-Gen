@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { metricPostId, recordMetric, withModelMetrics } from '@/lib/model-metrics';
+import { profilesService } from '@/lib/profiles';
 import { openRouterService } from '@/lib/openrouter';
 import { getPublicationGroup, samePublicationDate, withPublicationLock } from '@/lib/publication';
 import { wordpressService } from '@/lib/wordpress';
@@ -42,11 +43,18 @@ export async function POST(req: Request) {
         }
 
         if (action === 'save') {
-            const { title, content, targetLanguage, authorId } = body;
+            const { title, content, targetLanguage, authorId, profileId } = body;
             const sourceId = metricPostId(body.originalPostId);
 
             if (!sourceId || !title || !content || !['es', 'en', 'fr', 'zh'].includes(targetLanguage)) {
                 return NextResponse.json({ error: 'Source post, title, content and target language are required.' }, { status: 400 });
+            }
+
+            let creditedAuthor = metricPostId(authorId);
+            if (profileId) {
+                const writer = typeof profileId === 'string' ? await profilesService.getProfile(profileId) : undefined;
+                creditedAuthor = metricPostId(writer?.wordpressAuthorId);
+                if (!creditedAuthor) return NextResponse.json({ error: 'El perfil no tiene un usuario de WordPress vinculado.' }, { status: 409 });
             }
 
             return await withPublicationLock(async () => {
@@ -69,16 +77,20 @@ export async function POST(req: Request) {
 
                 const translations = Object.fromEntries(group.flatMap(post => post.lang && post.id ? [[post.lang, post.id]] : []));
                 const existing = group.find(post => post.lang === targetLanguage);
+                const translationAuthor = creditedAuthor ?? source.authorId;
                 const created = existing ?? await wordpressService.createTranslation({
                     title,
                     content,
                     status: 'draft',
                     lang: targetLanguage,
                     translations,
-                    authorId: metricPostId(authorId),
+                    authorId: translationAuthor,
                     featured_media: body.featuredMedia,
                 });
                 if (!created?.id) throw new Error('Failed to create the translation in WordPress.');
+                if (!existing && translationAuthor && created.authorId !== translationAuthor) {
+                    throw new Error(`WordPress guardó la traducción #${created.id}, pero no confirmó su autor.`);
+                }
                 const expected = { ...translations, [targetLanguage]: created.id };
                 if (!Object.entries(expected).every(([language, id]) => created.translations?.[language] === id)) {
                     throw new Error(`WordPress saved translation #${created.id} but did not confirm its links. It needs to be linked before it can be released.`);

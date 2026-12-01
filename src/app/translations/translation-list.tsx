@@ -205,8 +205,6 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                 currentTranslations[previewData.originalPost.lang] = previewData.originalPost.id!;
             }
 
-            const selectedProfile = profiles.find(p => p.id === selectedProfileId);
-            
             const response = await fetch('/api/translate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -216,7 +214,7 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                     title: previewData.translatedTitle,
                     content: previewData.translatedContent,
                     targetLanguage: previewData.targetLang,
-                    authorId: selectedProfile?.wordpressAuthorId || previewData.originalPost.authorId,
+                    profileId: selectedProfileId || undefined,
                     featuredMedia: previewData.featuredMedia,
                 })
             });
@@ -430,8 +428,8 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                     onChange={(e) => setSelectedProfileId(e.target.value)}
                                     className="bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-1.5 text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none min-w-[200px]"
                                 >
-                                    <option value="">Default WordPress User</option>
-                                    {profiles.map(p => (
+                                    <option value="">Same author as the original</option>
+                                    {profiles.filter(p => p.wordpressAuthorId).map(p => (
                                         <option key={p.id} value={p.id}>{p.name} ({p.role})</option>
                                     ))}
                                 </select>
