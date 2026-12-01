@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Icons } from '@/components/Icons';
-import { BlogPost, Profile, ScoredSuggestion, ValidationReport } from '@/lib/types';
+import { BlogPost, ModelComparison, ModelComparisonResult, Profile, ScoredSuggestion, ValidationReport } from '@/lib/types';
 
 type DiffLine = {
     type: 'context' | 'added' | 'removed';
@@ -77,13 +78,22 @@ export default function NewPostForm() {
     const [mode, setMode] = useState<'new' | 'existing'>('new');
     const [existingPosts, setExistingPosts] = useState<BlogPost[]>([]);
     const [selectedExistingPostId, setSelectedExistingPostId] = useState<number | null>(null);
-    const [model, setModel] = useState('openai/gpt-3.5-turbo');
+    const [workflowId, setWorkflowId] = useState<string>();
+    const [model, setModel] = useState('');
     const [profileId, setProfileId] = useState('');
     const [profiles, setProfiles] = useState<Profile[]>([]);
-    const [fetchedModels, setFetchedModels] = useState<any[]>([]);
-    const [top10Ids, setTop10Ids] = useState<string[]>([]);
+    const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string }[]>([]);
+    const [preferredIds, setPreferredIds] = useState<string[]>([]);
+    const [recommendations, setRecommendations] = useState<{
+        id: string; samples: number; quality: number; averageCost: number;
+    }[]>([]);
+    const recommendedIds = [...new Set([...recommendations.map(item => item.id), ...preferredIds])];
     const [isLoadingModels, setIsLoadingModels] = useState(false);
     const [modelSearch, setModelSearch] = useState('');
+    const [comparisonModel, setComparisonModel] = useState('');
+    const [comparisonResults, setComparisonResults] = useState<ModelComparisonResult[]>([]);
+    const [isComparing, setIsComparing] = useState(false);
+    const primaryModel = model || preferredIds[0];
 
     const [suggestions, setSuggestions] = useState<ScoredSuggestion[]>([]);
     const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
@@ -96,6 +106,7 @@ export default function NewPostForm() {
     
     // Editor State
     const [isEditing, setIsEditing] = useState(false);
+    const [editorGrades, setEditorGrades] = useState<Record<string, number>>({});
     const [editorSuggestions, setEditorSuggestions] = useState<Record<string, string>>({});
     
     // Revision State
@@ -108,6 +119,7 @@ export default function NewPostForm() {
     const clearReviewState = () => {
         setValidationReport(null);
         setEditorSuggestions({});
+        setEditorGrades({});
         setRevisionDiff(null);
         setShowRevisionDiff(false);
     };
@@ -115,6 +127,7 @@ export default function NewPostForm() {
     const loadExistingPostInEditor = (postId: number) => {
         const existing = existingPosts.find(p => p.id === postId);
         if (!existing) return;
+        setWorkflowId(undefined);
         setSelectedExistingPostId(postId);
         setGeneratedContent({ title: existing.title, content: existing.content });
         clearReviewState();
@@ -153,15 +166,8 @@ export default function NewPostForm() {
                 const dataModels = await resModels.json();
                 if (dataModels?.models) {
                     setFetchedModels(dataModels.models);
-                    setTop10Ids(dataModels.top10Ids || []);
-                    // If no model selected yet or default gpt-3.5-turbo not in list, pick the first top 10
-                    if (dataModels.top10Ids?.length > 0 && model === 'openai/gpt-3.5-turbo') {
-                        // Check if gpt-3.5-turbo is actually available, if not, use the first top 10
-                        const isTurboAvailable = dataModels.models.some((m: any) => m.id === 'openai/gpt-3.5-turbo');
-                        if (!isTurboAvailable) {
-                            setModel(dataModels.top10Ids[0]);
-                        }
-                    }
+                    setPreferredIds(dataModels.preferredIds || []);
+                    setRecommendations(dataModels.recommendations || []);
                 }
             } catch (err) {
                 console.error("Failed to load initial data", err);
@@ -175,13 +181,15 @@ export default function NewPostForm() {
     }, []);
 
     const handleGenerate = async () => {
+        const id = workflowId ?? uuid();
+        setWorkflowId(id);
         setIsLoading(true);
         setError('');
         try {
             const res = await fetch('/api/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ topic, model, profileId, context }),
+                body: JSON.stringify({ topic, model: model || undefined, profileId, context, workflowId: id }),
             });
 
             if (!res.ok) throw new Error('Generation failed');
@@ -195,6 +203,38 @@ export default function NewPostForm() {
         } finally {
             setIsLoading(false);
         }
+    };
+
+    const handleCompareModels = async () => {
+        if (!topic.trim() || !primaryModel || !comparisonModel || primaryModel === comparisonModel) return;
+        setError('');
+        setComparisonResults([]);
+        setIsComparing(true);
+        try {
+            const response = await fetch('/api/models/compare', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ topic, context, profileId, models: [primaryModel, comparisonModel] }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
+            setComparisonResults(data.results);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Model comparison failed.');
+        } finally {
+            setIsComparing(false);
+        }
+    };
+
+    const useComparedDraft = (draft: ModelComparison) => {
+        clearReviewState();
+        setWorkflowId(draft.workflowId);
+        setSelectedExistingPostId(null);
+        setGeneratedContent({ title: draft.title, content: draft.content });
+        setValidationReport(draft.report);
+        setEditorSuggestions({ [draft.editorName]: draft.suggestions });
+        if (draft.grade !== undefined) setEditorGrades({ [draft.editorName]: draft.grade });
+        setComparisonResults([]);
     };
 
     const handleLoadExistingPost = () => {
@@ -216,7 +256,7 @@ export default function NewPostForm() {
             const res = await fetch('/api/validate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ content: generatedContent.content }),
+                body: JSON.stringify({ content: generatedContent.content, workflowId, postId: selectedExistingPostId }),
             });
 
             if (!res.ok) throw new Error('Validation failed');
@@ -244,6 +284,7 @@ export default function NewPostForm() {
         
         try {
             const results: Record<string, string> = {};
+            const grades: Record<string, number> = {};
             
             // Call edit API for each editor profile
             await Promise.all(editors.map(async (editor) => {
@@ -251,6 +292,8 @@ export default function NewPostForm() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ 
+                        workflowId,
+                        postId: selectedExistingPostId,
                         content: generatedContent.content,
                         validationReport: validationReport,
                         profileId: editor.id 
@@ -260,12 +303,14 @@ export default function NewPostForm() {
                 if (res.ok) {
                     const data = await res.json();
                     results[editor.name] = data.suggestions;
+                    if (typeof data.grade === 'number') grades[editor.name] = data.grade;
                 } else {
                     results[editor.name] = "Failed to get suggestions from this editor.";
                 }
             }));
             
             setEditorSuggestions(results);
+            setEditorGrades(grades);
         } catch (err) {
             setError('Failed to request editing. Try again.');
         } finally {
@@ -285,6 +330,8 @@ export default function NewPostForm() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
+                    workflowId,
+                    postId: selectedExistingPostId,
                     content: generatedContent.content,
                     validationReport: validationReport,
                     editorSuggestions: editorSuggestions,
@@ -298,6 +345,7 @@ export default function NewPostForm() {
             // Update the main content box with the newly revised HTML
             setGeneratedContent(prev => prev ? { ...prev, content: data.revisedContent } : null);
             const diff = computeContentDiff(previousContent, data.revisedContent || '');
+            setValidationReport(null);
             setRevisionDiff(diff);
             setShowRevisionDiff(true);
             // Optionally, we could clear editor suggestions here, but keeping them might be useful for reference.
@@ -317,6 +365,7 @@ export default function NewPostForm() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    workflowId,
                     title: generatedContent.title,
                     content: generatedContent.content,
                     status,
@@ -346,8 +395,11 @@ export default function NewPostForm() {
                     <label className="text-sm font-medium text-neutral-400">Workflow</label>
                     <div className="flex gap-2">
                         <button
+                            disabled={isComparing}
                             onClick={() => {
                                 setMode('new');
+                                setComparisonResults([]);
+                                setWorkflowId(undefined);
                                 setSelectedExistingPostId(null);
                                 setGeneratedContent(null);
                                 clearReviewState();
@@ -362,8 +414,11 @@ export default function NewPostForm() {
                             New Entry
                         </button>
                         <button
+                            disabled={isComparing}
                             onClick={() => {
                                 setMode('existing');
+                                setComparisonResults([]);
+                                setWorkflowId(undefined);
                                 setGeneratedContent(null);
                                 clearReviewState();
                                 setError('');
@@ -491,21 +546,27 @@ export default function NewPostForm() {
                                 value={model}
                                 onChange={(e) => setModel(e.target.value)}
                             >
-                                {isLoadingModels && <option>Loading models...</option>}
+                                <option value="">{isLoadingModels ? 'Loading models…' : 'Configured default'}</option>
                                 
-                                {top10Ids.length > 0 && (
-                                    <optgroup label="Top 10 Most Used (This Month)">
-                                        {top10Ids.map(id => {
+                                {recommendedIds.length > 0 && (
+                                    <optgroup label="Recommended models">
+                                        {recommendedIds.map(id => {
                                             const m = fetchedModels.find(item => item.id === id);
-                                            return m ? <option key={id} value={id}>{m.name}</option> : null;
+                                            const stats = recommendations.find(item => item.id === id);
+                                            return m ? (
+                                                <option key={id} value={id}>
+                                                    {stats ? `${m.name} · ${stats.quality.toFixed(1)}/10 · $${stats.averageCost.toFixed(4)}/post · n=${stats.samples}` : m.name}
+                                                </option>
+                                            ) : null;
                                         })}
                                     </optgroup>
                                 )}
 
                                 <optgroup label="All Models (Search below)">
                                     {fetchedModels
-                                        .filter(m => !top10Ids.includes(m.id))
-                                        .filter(m => m.name.toLowerCase().includes(modelSearch.toLowerCase()) || m.id.toLowerCase().includes(modelSearch.toLowerCase()))
+                                        .filter(m => !recommendedIds.includes(m.id))
+                                        .filter(m => m.id === model || m.name.toLowerCase().includes(modelSearch.toLowerCase()) || m.id.toLowerCase().includes(modelSearch.toLowerCase()))
+                                        .sort((a, b) => Number(b.id === model) - Number(a.id === model))
                                         .slice(0, modelSearch ? 100 : 20) // Show limited unless searching
                                         .map(m => (
                                             <option key={m.id} value={m.id}>{m.name}</option>
@@ -526,9 +587,71 @@ export default function NewPostForm() {
                 </div>
 
                 {mode === 'new' && (
+                    <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                aria-label="Comparison model"
+                                value={comparisonModel}
+                                onChange={event => setComparisonModel(event.target.value)}
+                                className="max-w-full rounded-lg border border-neutral-700 bg-neutral-800 p-2 text-sm text-white"
+                            >
+                                <option value="">Select a second model</option>
+                                {fetchedModels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                            </select>
+                            <button
+                                type="button"
+                                onClick={handleCompareModels}
+                                disabled={isComparing || isLoading || !topic.trim() || !primaryModel || !comparisonModel || primaryModel === comparisonModel}
+                                className="rounded-lg bg-neutral-800 px-3 py-2 text-sm text-white disabled:opacity-50"
+                            >
+                                {isComparing ? 'Comparing…' : 'Compare drafts'}
+                            </button>
+                        </div>
+                        <p className="text-xs text-neutral-400">Runs two drafts, two fact checks and two AI editor reviews using the same brief. Each run uses OpenRouter credits.</p>
+                        {comparisonResults.length > 0 && (
+                            <div className="grid gap-3 md:grid-cols-2" aria-live="polite">
+                                {comparisonResults.map(result => (
+                                    <div key={result.requestedModel} className="min-w-0 space-y-2 rounded-xl border border-neutral-700 p-4 text-sm">
+                                        <strong className="break-all">{result.requestedModel}</strong>
+                                        {'model' in result && result.model && result.model !== result.requestedModel && (
+                                            <p className="break-all text-neutral-400">Answered by {result.model}</p>
+                                        )}
+                                        <p className="text-neutral-400">
+                                            {result.unknown ? 'Known cost ' : ''}${result.cost.toFixed(5)}
+                                            {result.unknown > 0 && ` · ${result.unknown} unpriced`}
+                                        </p>
+                                        {'error' in result ? <p className="text-red-400">{result.error}</p> : (
+                                            <>
+                                                <p>{result.title}</p>
+                                                <p className="text-neutral-400">
+                                                    Editor {result.grade === undefined ? 'grade unavailable' : `${result.grade}/10`}
+                                                    {' · '}{result.report.false.length} false · {result.report.doubtful.length} doubtful claims
+                                                </p>
+                                                <details className="text-neutral-300">
+                                                    <summary className="cursor-pointer">Read draft</summary>
+                                                    <div className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{result.content}</div>
+                                                </details>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => useComparedDraft(result)}
+                                                    disabled={isLoading || isPublishing || isValidating || isEditing || isRevising}
+                                                    className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
+                                                >
+                                                    Use this draft
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {mode === 'new' && (
                     <button
                         onClick={handleGenerate}
-                        disabled={!topic || isLoading}
+                        disabled={!topic || isLoading || isComparing}
                         className="w-full py-4 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl font-bold text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
                     >
                         {isLoading ? (
@@ -559,7 +682,10 @@ export default function NewPostForm() {
                         <textarea
                             className="w-full h-96 bg-neutral-950 p-4 rounded-lg border border-neutral-800 text-neutral-300 focus:border-neutral-700 outline-none resize-none font-mono text-sm leading-relaxed"
                             value={generatedContent.content}
-                            onChange={(e) => setGeneratedContent({ ...generatedContent, content: e.target.value })}
+                            onChange={(e) => {
+                                setGeneratedContent({ ...generatedContent, content: e.target.value });
+                                clearReviewState();
+                            }}
                         />
                     </div>
 
@@ -662,6 +788,9 @@ export default function NewPostForm() {
                                     <div key={editorName} className="space-y-2">
                                         <h4 className="text-purple-400 font-semibold flex items-center gap-2">
                                             {editorName}
+                                            {editorGrades[editorName] !== undefined && (
+                                                <span className="ml-2 text-neutral-300">Draft grade {editorGrades[editorName]}/10</span>
+                                            )}
                                         </h4>
                                         <div 
                                             className="prose prose-invert prose-sm max-w-none text-neutral-300 bg-neutral-950 p-4 rounded-lg border border-neutral-800"

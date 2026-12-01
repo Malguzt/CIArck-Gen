@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
         // 3. Analyze in parallel (limit concurrency if needed, but for now allow all)
         const results = await Promise.all(commentsToAnalyze.map(async (comment) => {
-            const analysis = await openRouterService.classifyComment(comment.content.rendered);
+            const analysis = await openRouterService.classifyComment(comment.content);
 
             const result = {
                 commentId: comment.id,

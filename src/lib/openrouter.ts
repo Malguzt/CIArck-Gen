@@ -1,5 +1,7 @@
 import { OpenRouterMessage, OpenRouterCompletionResponse, Profile, ScoredSuggestion, ValidationReport, ValidationClaim } from './types';
-import { TrendItem } from './news';
+import type { TrendItem } from './news';
+import { recordModelCall, type ModelTask } from './model-metrics';
+import { getModelCatalog, resolveModels } from './model-policy';
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
@@ -15,48 +17,75 @@ export class OpenRouterService {
         this.apiKey = OPENROUTER_API_KEY || '';
     }
 
-    async complete(
+    private async runCompletion(
+        task: ModelTask,
         messages: OpenRouterMessage[],
-        model: string = 'openai/gpt-3.5-turbo'
+        requested?: string,
+        exactModel = false,
     ): Promise<string> {
-        if (!this.apiKey) {
-            throw new Error('OpenRouter API Key is missing. Please set OPENROUTER_API_KEY.');
-        }
+        if (!this.apiKey) throw new Error('OpenRouter API Key is missing. Please set OPENROUTER_API_KEY.');
 
-        try {
-            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${this.apiKey}`,
-                    'HTTP-Referer': SITE_URL,
-                    'X-Title': SITE_NAME,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    model: model,
-                    messages: messages,
-                }),
-            });
+        const catalog = await getModelCatalog().catch(() => null);
+        const eligible = await resolveModels(task, requested, catalog);
+        const candidates = exactModel ? eligible.filter(model => model === requested) : eligible;
+        let lastError = new Error(`No available OpenRouter model is configured for ${task}.`);
+        for (const model of candidates) {
+            const start = Date.now();
+            const catalogModel = catalog?.find(item => item.id === model || item.id === model.replace(/:(nitro|floor)$/, ''));
+            const imageModalities = catalogModel?.architecture?.output_modalities.includes('text') ||
+                (!catalogModel && model.startsWith('google/gemini')) ? ['image', 'text'] : ['image'];
+            let status: number | undefined;
+            let data: OpenRouterCompletionResponse | undefined;
+            try {
+                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${this.apiKey}`,
+                        'HTTP-Referer': SITE_URL,
+                        'X-Title': SITE_NAME,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        model,
+                        messages,
+                        ...(task === 'image' && { modalities: imageModalities }),
+                    }),
+                    signal: AbortSignal.timeout(90000),
+                });
+                status = response.status;
+                data = await response.json();
+                if (!response.ok || data?.error) {
+                    throw new Error(`OpenRouter returned an error for ${model} (HTTP ${status}).`);
+                }
 
-            if (!response.ok) {
-                const errorBody = await response.text();
-                throw new Error(`OpenRouter API Error: ${response.status} ${response.statusText} - ${errorBody}`);
+                const message = data?.choices?.[0]?.message;
+                const image = message?.images?.[0];
+                const output = task === 'image' ? image?.image_url?.url ?? image?.imageUrl?.url : message?.content;
+                if (!output?.trim()) throw new Error(`OpenRouter returned no ${task} output for ${model}.`);
+
+                this.recordAttempt(task, model, start, true, data);
+                return output;
+            } catch (error) {
+                lastError = error instanceof Error ? error : new Error('OpenRouter request failed.');
+                this.recordAttempt(task, model, start, false, data, status, lastError.message);
+                if (status === 401 || status === 402 || status === 403) break;
             }
-
-            const data: OpenRouterCompletionResponse = await response.json();
-
-            if (!data.choices || data.choices.length === 0 || !data.choices[0].message) {
-                return '';
-            }
-
-            return data.choices[0].message.content || '';
-        } catch (error) {
-            console.error('Failed to complete with OpenRouter:', error);
-            throw error;
         }
+        throw lastError;
     }
 
-    async generateBlogPost(topic: string, model: string, systemPrompt?: string, context?: string): Promise<{ title: string; content: string; newMemories?: string[] }> {
+    private recordAttempt(task: ModelTask, requestedModel: string, start: number, ok: boolean,
+        response?: OpenRouterCompletionResponse, status?: number, error?: string) {
+        const usage = response?.usage;
+        recordModelCall({
+            task, requestedModel, model: response?.model, durationMs: Date.now() - start, ok, error,
+            promptTokens: usage?.prompt_tokens, completionTokens: usage?.completion_tokens,
+            cost: typeof usage?.cost === 'number' && Number.isFinite(usage.cost) ? usage.cost :
+                (status !== undefined && status >= 400 && status < 500 && status !== 408 ? 0 : undefined),
+        });
+    }
+
+    async generateBlogPost(topic: string, model?: string, systemPrompt?: string, context?: string, exactModel = false): Promise<{ title: string; content: string; newMemories?: string[] }> {
         const defaultSystemPrompt = `You are a professional blog post writer. 
         Your goal is to provide high-quality, engaging, and informative content.
         Return the response in JSON format with strict structure: 
@@ -78,7 +107,7 @@ export class OpenRouterService {
         ];
 
         try {
-            const rawResponse = await this.complete(prompt, model);
+            const rawResponse = await this.runCompletion('writing', prompt, model, exactModel);
             const jsonString = rawResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const parsed = JSON.parse(jsonString);
             return {
@@ -92,7 +121,7 @@ export class OpenRouterService {
         }
     }
 
-    async translateContent(title: string, content: string, targetLanguage: string, model: string = 'openai/gpt-3.5-turbo'): Promise<{ title: string; content: string }> {
+    async translateContent(title: string, content: string, targetLanguage: string, model?: string): Promise<{ title: string; content: string }> {
         const systemPrompt = `You are a professional web content translator. Your task is to accurately translate a blog post's title and its full HTML content into the target language.
         
         Target Language: ${targetLanguage}
@@ -117,7 +146,7 @@ export class OpenRouterService {
         ];
 
         try {
-            const rawResponse = await this.complete(prompt, model);
+            const rawResponse = await this.runCompletion('translation', prompt, model);
             const jsonString = rawResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const parsed = JSON.parse(jsonString);
             return {
@@ -130,7 +159,7 @@ export class OpenRouterService {
         }
     }
 
-    async editContent(profile: Profile, blogContent: string, validationReport: any, model: string = 'openai/gpt-4o'): Promise<{ suggestions: string; newMemories?: string[] }> {
+    async editContent(profile: Profile, blogContent: string, validationReport: any, model?: string): Promise<{ suggestions: string; grade?: number; newMemories?: string[] }> {
         const systemPrompt = `You are playing the role of a meticulous and critical Editor. Review the blog post content provided by the user.
         
         Your Profile:
@@ -148,8 +177,9 @@ export class OpenRouterService {
         ${profile.memories && profile.memories.length > 0 ? profile.memories.join('\n') : "No previous memories."}
 
         Your task is to provide critical feedback and suggestions for tone, style, factual improvements (based on the corrections in the validation report), and overall structure.
+        Grade the draft before applying your suggestions, from 0 to 10 for publication readiness. Use 9–10 for ready with minor copy edits, 7–8 for targeted changes, 4–6 for substantial changes, and 0–3 for a rewrite. Base the grade on clarity, structure, style and factual reliability.
         
-        Return ONLY a JSON response in this strict structure: {"suggestions": "Your thorough, detailed feedback HTML formatted (using <ul>, <p>, <strong>)", "newMemories": ["(Optional) Any new editing rules you derived from this review."]}
+        Return ONLY a JSON response in this strict structure: {"grade": 8, "suggestions": "Your thorough, detailed feedback HTML formatted (using <ul>, <p>, <strong>)", "newMemories": ["(Optional) Any new editing rules you derived from this review."]}
         Do not include markdown code blocks around the JSON.`;
 
         const userPrompt = `Please edit and review this blog content:\n\n${blogContent}`;
@@ -160,11 +190,12 @@ export class OpenRouterService {
         ];
 
         try {
-            const result = await this.complete(prompt, model);
+            const result = await this.runCompletion('editing', prompt, model);
             const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const parsed = JSON.parse(jsonString);
             return {
                 suggestions: parsed.suggestions || "No suggestions provided.",
+                grade: typeof parsed.grade === 'number' && parsed.grade >= 0 && parsed.grade <= 10 ? parsed.grade : undefined,
                 newMemories: Array.isArray(parsed.newMemories) ? parsed.newMemories : []
             };
         } catch (error) {
@@ -173,7 +204,7 @@ export class OpenRouterService {
         }
     }
 
-    async reviseContent(profile: Profile, blogContent: string, validationReport: any, editorSuggestions: Record<string, string>, model: string = 'openai/gpt-4o'): Promise<{ revisedContent: string; newMemories?: string[] }> {
+    async reviseContent(profile: Profile, blogContent: string, validationReport: any, editorSuggestions: Record<string, string>, model?: string): Promise<{ revisedContent: string; newMemories?: string[] }> {
         const systemPrompt = `You are playing the role of the original writer of this blog post. Your task is to revise your original article based on feedback from editors and a factual validation report.
         
         Your Profile:
@@ -220,7 +251,7 @@ export class OpenRouterService {
         ];
 
         try {
-            const result = await this.complete(prompt, model);
+            const result = await this.runCompletion('revision', prompt, model);
             const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const parsed = JSON.parse(jsonString);
             return {
@@ -253,10 +284,7 @@ export class OpenRouterService {
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             let content = '';
             try {
-                content = await this.complete(
-                    promptMessages,
-                    'arcee-ai/trinity-large-preview:free'
-                );
+                content = await this.runCompletion('moderation', promptMessages);
 
                 if (!content) {
                     throw new Error('Empty response from model');
@@ -308,7 +336,7 @@ export class OpenRouterService {
         return { classification: 'approve', reason: 'Error during classification.', tags: [] };
     }
 
-    async generateTitleSuggestion(profile: Profile, trends: TrendItem[], topic?: string, context?: string, model: string = 'openai/gpt-3.5-turbo'): Promise<{ title: string; newMemories?: string[] }> {
+    async generateTitleSuggestion(profile: Profile, trends: TrendItem[], topic?: string, context?: string, model?: string): Promise<{ title: string; newMemories?: string[] }> {
         const systemPrompt = `You are playing the role of a specific writer. Your task is to brainstorm exactly ONE catchy blog post title.
         
         Your Profile:
@@ -337,7 +365,7 @@ export class OpenRouterService {
         ];
 
         try {
-            const rawResponse = await this.complete(prompt, model);
+            const rawResponse = await this.runCompletion('titles', prompt, model);
             const jsonString = rawResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const parsed = JSON.parse(jsonString);
             return {
@@ -379,10 +407,7 @@ export class OpenRouterService {
         """`;
 
         try {
-            const result = await this.complete(
-                [{ role: 'user', content: prompt }],
-                'perplexity/sonar-pro' // Web-enabled model
-            );
+            const result = await this.runCompletion('verification', [{ role: 'user', content: prompt }]);
 
             const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const report = JSON.parse(jsonString);
@@ -413,10 +438,7 @@ export class OpenRouterService {
         Do not include Markdown blocks. Just the JSON object.`;
 
         try {
-            const result = await this.complete(
-                [{ role: 'user', content: prompt }],
-                'perplexity/sonar-pro' // Web-enabled model
-            );
+            const result = await this.runCompletion('trendResearch', [{ role: 'user', content: prompt }]);
 
             // Clean result for JSON parsing
             const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
@@ -444,10 +466,7 @@ export class OpenRouterService {
         Do not include Markdown blocks like \`\`\`json. Just the raw JSON object.`;
 
         try {
-            const result = await this.complete(
-                [{ role: 'user', content: prompt }],
-                'openai/gpt-4o' // Strong model for creative batch structuring
-            );
+            const result = await this.runCompletion('trendAnalysis', [{ role: 'user', content: prompt }]);
 
             const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const analysisMap = JSON.parse(jsonString);
@@ -470,7 +489,7 @@ export class OpenRouterService {
         ];
 
         try {
-            return await this.complete(messages, 'openai/gpt-4o-mini');
+            return await this.runCompletion('imageDescription', messages);
         } catch (error) {
             console.error('Failed to describe image:', error);
             return 'A professional image.';
@@ -500,7 +519,7 @@ export class OpenRouterService {
         ];
 
         try {
-            return await this.complete(prompt, 'openai/gpt-4o-mini');
+            return await this.runCompletion('imagePrompt', prompt);
         } catch (error) {
             console.error('Failed to generate image prompt:', error);
             return `A hand-drawn colored pencil illustration representing ${topic}`;
@@ -527,7 +546,7 @@ export class OpenRouterService {
         ];
 
         try {
-            return await this.complete(prompt, 'openai/gpt-4o-mini');
+            return await this.runCompletion('imagePromptTranslation', prompt);
         } catch (error) {
             console.error('Failed to translate image prompt:', error);
             return imageDescription;
@@ -535,64 +554,7 @@ export class OpenRouterService {
     }
 
     async generateImage(prompt: string, model?: string): Promise<string> {
-        const candidateModels = [
-            model,
-            process.env.OPENROUTER_IMAGE_MODEL,
-            'google/gemini-2.5-flash-image:nitro',
-            'google/gemini-2.5-flash-image-preview:free',
-            'google/gemini-2.5-flash-image-preview',
-            'black-forest-labs/flux.2-flex',
-        ].filter((value, index, list): value is string => Boolean(value) && list.indexOf(value) === index);
-
-        let lastError: Error | null = null;
-        const failedModels: string[] = [];
-
-        for (const candidateModel of candidateModels) {
-            try {
-                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-                        'HTTP-Referer': 'https://ciarck-gen.local',
-                        'X-Title': 'CIArck-Gen',
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        model: candidateModel,
-                        messages: [{ role: 'user', content: prompt }],
-                        modalities: ['image', 'text'],
-                        stream: false,
-                    }),
-                });
-
-                if (!response.ok) {
-                    const err = await response.text();
-                    throw new Error(`OpenRouter Image API Error (${candidateModel}): ${response.statusText} - ${err}`);
-                }
-
-                const data = await response.json();
-                const message = data.choices?.[0]?.message;
-                const imageUrl =
-                    message?.images?.[0]?.image_url?.url ||
-                    message?.images?.[0]?.imageUrl?.url ||
-                    '';
-
-                if (!imageUrl) {
-                    throw new Error(`OpenRouter Image API returned no image payload for ${candidateModel}`);
-                }
-
-                return imageUrl;
-            } catch (error) {
-                lastError = error instanceof Error ? error : new Error('Failed to generate image');
-                failedModels.push(candidateModel);
-            }
-        }
-
-        console.error(
-            `Failed to generate image after trying models: ${failedModels.join(', ')}`,
-            lastError
-        );
-        throw lastError || new Error('Failed to generate image');
+        return this.runCompletion('image', [{ role: 'user', content: prompt }], model);
     }
 
     async scoreTitleSuggestions(
@@ -640,7 +602,7 @@ export class OpenRouterService {
         ];
 
         try {
-            const rawResponse = await this.complete(prompt, 'openai/gpt-4o');
+            const rawResponse = await this.runCompletion('titleScoring', prompt);
             const jsonString = rawResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
             const scores: { profileId: string; score: number; explanation: string }[] = JSON.parse(jsonString);
 

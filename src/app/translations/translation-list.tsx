@@ -110,9 +110,19 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
 
     const { groupedPosts, undefinedPostsList } = getGroupedPosts();
 
-    const handleDetectLanguage = (post: BlogPost) => {
-        const detected = detectLanguageLocal(post.title, post.content);
-        setPosts(prev => prev.map(p => p.id === post.id ? { ...p, lang: detected } : p));
+    const handleSaveLanguage = async (postId: number, lang: string) => {
+        setError(null);
+        try {
+            const response = await fetch('/api/posts', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ postId, lang }),
+            });
+            if (!response.ok) throw new Error('Failed to save post language');
+            setPosts(prev => prev.map(post => post.id === postId ? { ...post, lang } : post));
+        } catch {
+            setError('Failed to save the language in WordPress.');
+        }
     };
 
     const handleGenerateTranslation = async (originalPost: BlogPost, existingTranslations: Record<string, number>, targetLang: string) => {
@@ -188,6 +198,7 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'save',
+                    originalPostId: previewData.originalPost.id,
                     title: previewData.translatedTitle,
                     content: previewData.translatedContent,
                     targetLanguage: previewData.targetLang,
@@ -321,13 +332,30 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                                 <td colSpan={SUPPORTED_LANGUAGES.length} className="p-4 text-center">
                                     <div className="inline-flex items-center gap-3 bg-neutral-950 px-4 py-2 rounded-xl border border-neutral-800">
                                         <span className="text-xs font-semibold text-neutral-400 uppercase tracking-widest">Undefined Language</span>
-                                        <button
-                                            onClick={() => handleDetectLanguage(post)}
-                                            className="px-4 py-1.5 text-xs font-bold text-white bg-blue-600 rounded-lg hover:bg-blue-500 transition-colors shadow-lg shadow-blue-500/20 flex items-center gap-2 leading-none"
+                                        <form
+                                            className="flex items-center gap-2"
+                                            onSubmit={(event) => {
+                                                event.preventDefault();
+                                                const lang = new FormData(event.currentTarget).get('lang');
+                                                if (post.id && typeof lang === 'string') {
+                                                    void handleSaveLanguage(post.id, lang);
+                                                }
+                                            }}
                                         >
-                                            <Icons.Globe className="w-3.5 h-3.5" />
-                                            Detect
-                                        </button>
+                                            <select
+                                                name="lang"
+                                                aria-label="Post language"
+                                                defaultValue={detectLanguageLocal(post.title, post.content)}
+                                                className="rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-xs text-white"
+                                            >
+                                                {SUPPORTED_LANGUAGES.map(({ code, label }) => (
+                                                    <option key={code} value={code}>{label}</option>
+                                                ))}
+                                            </select>
+                                            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-blue-500">
+                                                Save language
+                                            </button>
+                                        </form>
                                     </div>
                                 </td>
                             </tr>

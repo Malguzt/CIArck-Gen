@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { metricPostId, recordMetric, withModelMetrics } from '@/lib/model-metrics';
 import { openRouterService } from '@/lib/openrouter';
 import { wordpressService } from '@/lib/wordpress';
 
@@ -26,12 +27,9 @@ export async function POST(req: Request) {
             console.log(`Generating translation for post ${originalPostId} to ${targetLanguage}...`);
 
             // 1. Ask AI to translate
-            const translated = await openRouterService.translateContent(
-                title,
-                content,
-                targetLanguage,
-                model || 'openai/gpt-4o'
-            );
+            const translated = await withModelMetrics({ postId: metricPostId(originalPostId) },
+                () => openRouterService.translateContent(title, content, targetLanguage,
+                    typeof model === 'string' ? model : undefined));
 
             return NextResponse.json({
                 success: true,
@@ -71,6 +69,11 @@ export async function POST(req: Request) {
 
             if (!createdPost) {
                 throw new Error('Failed to create post in WordPress');
+            }
+
+            const sourceId = metricPostId(body.originalPostId);
+            if (sourceId && createdPost.id && sourceId !== createdPost.id) {
+                recordMetric({ kind: 'translation', postId: createdPost.id, sourceId });
             }
 
             return NextResponse.json({

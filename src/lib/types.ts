@@ -6,10 +6,14 @@ export interface OpenRouterMessage {
 export interface OpenRouterCompletionResponse {
     id: string;
     choices: {
-        message: OpenRouterMessage;
+        message: OpenRouterMessage & {
+            images?: { image_url?: { url?: string }; imageUrl?: { url?: string } }[];
+        };
         finish_reason: string;
     }[];
     model: string;
+    error?: unknown;
+    usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
 export interface BlogPost {
@@ -81,3 +85,19 @@ export interface ValidationReport {
     false: ValidationClaim[];
     doubtful: ValidationClaim[];
 }
+
+export interface ModelComparison {
+    workflowId: string;
+    requestedModel: string;
+    model?: string;
+    title: string;
+    content: string;
+    report: ValidationReport;
+    editorName: string;
+    suggestions: string;
+    grade?: number;
+    cost: number;
+    unknown: number;
+}
+
+export type ModelComparisonResult = ModelComparison | { requestedModel: string; error: string; cost: number; unknown: number };

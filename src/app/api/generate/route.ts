@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { recordDraft, withModelMetrics, workflowId } from '@/lib/model-metrics';
+import { writerPrompt } from '@/lib/writer-prompt';
 import { openRouterService } from '@/lib/openrouter';
 import { profilesService } from '@/lib/profiles';
 
@@ -18,24 +20,16 @@ export async function POST(req: Request) {
             const profile = await profilesService.getProfile(profileId);
             if (profile) {
                 profileObj = profile;
-                systemPrompt = `You are a professional blog post writer with the following persona:
-           Name: ${profile.name}
-           Role: ${profile.role}
-           Personality: ${profile.personality}
-           Writing Style: ${profile.style}
-           
-           You have the following memories and knowledge base to draw from:
-           ${profile.memories && profile.memories.length > 0 ? profile.memories.join('\n') : "You have no memories yet."}
-           
-           Your interests include: ${profile.interests.join(', ')}.
-
-           Return the response in JSON format with strict structure: 
-           {"title": "The Title", "content": "The full HTML content of the blog post", "newMemories": ["(Optional) Any new important facts or experiences from writing this that you want to remember next time you are called. Include only if necessary."]}
-           Do not include markdown code blocks around the JSON.`;
+                systemPrompt = writerPrompt(profile);
             }
         }
 
-        const result = await openRouterService.generateBlogPost(topic, model, systemPrompt, context);
+        const id = workflowId(body.workflowId);
+        const result = await withModelMetrics({ workflowId: id }, async () => {
+            const draft = await openRouterService.generateBlogPost(topic, typeof model === 'string' ? model : undefined, systemPrompt, context);
+            recordDraft(id, draft.content);
+            return draft;
+        });
 
         // Memory Management: Save any requested new memories
         if (profileObj && result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {

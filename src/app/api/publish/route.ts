@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { metricPostId, postWorkflowId, recordMetric } from '@/lib/model-metrics';
 import { wordpressService } from '@/lib/wordpress';
 import { logsService } from '@/lib/logs';
 
@@ -25,6 +26,13 @@ export async function POST(req: Request) {
                 status: finalStatus,
                 authorId: authorId ? parseInt(authorId) : undefined,
             });
+
+        if (result?.id) {
+            recordMetric({
+                kind: 'publish', workflowId: postWorkflowId(body.workflowId, metricPostId(body.postId)), postId: result.id, title,
+                published: result.status === 'publish',
+            });
+        }
 
         // Log the activity
         await logsService.addLog({

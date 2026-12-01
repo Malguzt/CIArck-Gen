@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { metricPostId, withModelMetrics, postWorkflowId } from '@/lib/model-metrics';
 import { openRouterService } from '@/lib/openrouter';
 import { profilesService } from '@/lib/profiles';
 
@@ -17,13 +18,8 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Writer profile not found.' }, { status: 404 });
         }
 
-        const result = await openRouterService.reviseContent(
-            profileObj, 
-            content, 
-            validationReport || {}, 
-            editorSuggestions || {}, 
-            'openai/gpt-4o'
-        );
+        const result = await withModelMetrics({ workflowId: postWorkflowId(body.workflowId, metricPostId(body.postId)), postId: metricPostId(body.postId) },
+            () => openRouterService.reviseContent(profileObj, content, validationReport || {}, editorSuggestions || {}));
 
         // Memory Management: Save any requested new memories for the Writer
         if (result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {

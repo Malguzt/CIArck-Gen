@@ -159,7 +159,7 @@ export default function ImagesPage() {
             const res = await fetch('/api/images/generate-prompt', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ topic: post.title, content: post.content }),
+                body: JSON.stringify({ topic: post.title, content: post.content, postId: selectedPostId }),
             });
             const data = await res.json();
             if (data.error) throw new Error(data.error);
@@ -180,7 +180,7 @@ export default function ImagesPage() {
             const res = await fetch('/api/images/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: generatedPrompt }),
+                body: JSON.stringify({ prompt: generatedPrompt, postId: selectedPostId }),
             });
             const data = await res.json();
             if (data.error) throw new Error(data.error);
@@ -227,7 +227,7 @@ export default function ImagesPage() {
             const descRes = await fetch('/api/images/describe', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ imageUrl: mediaItem.source_url }),
+                body: JSON.stringify({ imageUrl: mediaItem.source_url, postId: selectedPostId }),
             });
             const descData = await descRes.json();
             if (descData.error) throw new Error(descData.error);
@@ -249,7 +249,7 @@ export default function ImagesPage() {
                     const transPromptRes = await fetch('/api/images/translate-prompt', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ description: descData.description, targetLanguage }),
+                        body: JSON.stringify({ description: descData.description, targetLanguage, postId: selectedPostId }),
                     });
                     const transData = await transPromptRes.json();
                     if (transData.error) throw new Error(transData.error);
@@ -258,7 +258,7 @@ export default function ImagesPage() {
                     const genRes = await fetch('/api/images/generate', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ prompt: transData.translatedPrompt }),
+                        body: JSON.stringify({ prompt: transData.translatedPrompt, postId: selectedPostId }),
                     });
                     const genData = await genRes.json();
                     if (genData.error) throw new Error(genData.error);

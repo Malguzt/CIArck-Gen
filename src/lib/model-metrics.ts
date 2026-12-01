@@ -1,0 +1,243 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ValidationReport } from './types';
+
+export type ModelTask = 'writing' | 'translation' | 'verification' | 'editing' | 'revision' |
+    'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
+    'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
+
+type Scope = { workflowId?: string; postId?: number };
+type Usage = Scope & {
+    kind: 'call'; task: ModelTask; requestedModel: string; model?: string; durationMs: number;
+    cost?: number; promptTokens?: number; completionTokens?: number; ok: boolean; error?: string;
+};
+type Event = Usage |
+    { kind: 'draft'; workflowId: string; hash: string; model: string } |
+    { kind: 'grade'; workflowId: string; hash: string; grader: string; score: number } |
+    { kind: 'publish'; workflowId?: string; postId: number; title: string; published: boolean } |
+    { kind: 'translation'; postId: number; sourceId: number } |
+    { kind: 'comparison'; workflowIds: [string, string] };
+
+const context = new AsyncLocalStorage<Scope & { model?: string }>();
+const directory = path.join(process.cwd(), 'data');
+const file = path.join(directory, 'model-metrics.jsonl');
+
+export function workflowId(value: unknown): string | undefined {
+    return typeof value === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value) ? value : undefined;
+}
+
+export function metricPostId(value: unknown): number | undefined {
+    const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+export function withModelMetrics<T>(scope: Scope, fn: () => Promise<T>): Promise<T> {
+    return context.run(scope, fn);
+}
+
+export function contentHash(content: string): string {
+    return createHash('sha256').update(content).digest('hex');
+}
+
+export function recordMetric(event: Event) {
+    try {
+        mkdirSync(directory, { recursive: true });
+        appendFileSync(file, JSON.stringify({ ...event, timestamp: new Date().toISOString() }) + '\n', { mode: 0o660 });
+    } catch (error) {
+        console.error('Failed to persist model metrics:', error);
+    }
+}
+
+export function recordModelCall(call: Omit<Usage, 'kind'>) {
+    const scope = context.getStore();
+    if (scope && call.ok) scope.model = call.model;
+    recordMetric({ kind: 'call', workflowId: scope?.workflowId, postId: scope?.postId, ...call });
+}
+
+export function recordDraft(id: string | undefined, content: string) {
+    const model = context.getStore()?.model;
+    if (id && model && content) recordMetric({ kind: 'draft', workflowId: id, hash: contentHash(content), model });
+    return model;
+}
+
+export function recordGrade(id: string | undefined, content: string, grader: string, score: number) {
+    if (id && Number.isFinite(score) && score >= 0 && score <= 10) {
+        recordMetric({ kind: 'grade', workflowId: id, hash: contentHash(content), grader, score });
+    }
+}
+
+export function recordVerification(id: string | undefined, content: string, report: ValidationReport) {
+    const claims = report.confirmed.length + report.false.length + report.doubtful.length;
+    if (claims) {
+        recordGrade(id, content, 'verification', 10 * (report.confirmed.length + report.doubtful.length * 0.5) / claims);
+    }
+}
+
+function readMetrics(): Event[] {
+    try {
+        return readFileSync(file, 'utf8').split('\n').filter(Boolean).flatMap(line => {
+            try { return [JSON.parse(line) as Event]; } catch { return []; }
+        });
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read model metrics:', error);
+        return [];
+    }
+}
+
+export function postWorkflowId(value: unknown, postId?: number): string | undefined {
+    const id = workflowId(value);
+    if (id || !postId) return id;
+    for (const event of readMetrics().reverse()) {
+        if (event.kind === 'publish' && event.postId === postId && event.workflowId) return event.workflowId;
+    }
+}
+
+function summarize(calls: Usage[]) {
+    const stages = new Map<ModelTask, {
+        cost: number; calls: number; unknown: number; errors: number; totalMs: number; models: Set<string>;
+    }>();
+    let cost = 0;
+    let unknown = 0;
+    for (const call of calls) {
+        const stage = stages.get(call.task) ?? {
+            cost: 0, calls: 0, unknown: 0, errors: 0, totalMs: 0, models: new Set<string>(),
+        };
+        stage.calls++;
+        stage.totalMs += call.durationMs;
+        if (!call.ok) stage.errors++;
+        if (call.model) stage.models.add(call.model);
+        if (call.cost === undefined) {
+            stage.unknown++;
+            unknown++;
+        } else {
+            stage.cost += call.cost;
+            cost += call.cost;
+        }
+        stages.set(call.task, stage);
+    }
+    return {
+        cost, unknown, calls: calls.length,
+        stages: [...stages].map(([task, stage]) => ({
+            task, ...stage, models: [...stage.models], averageMs: stage.totalMs / stage.calls,
+        })),
+    };
+}
+
+export function getWorkflowCost(id: string) {
+    const calls = readMetrics().filter((event): event is Usage => event.kind === 'call' && event.workflowId === id);
+    return summarize(calls);
+}
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+export function getEditorialMetrics() {
+    const events = readMetrics();
+    const links = new Map<number, number>();
+    const posts = new Map<number, Extract<Event, { kind: 'publish' }>>();
+    const workflows = new Map<string, number>();
+    const comparisons = new Map<string, string>();
+    const workflowCalls = new Map<string, Usage[]>();
+    const workflowDrafts = new Map<string, Extract<Event, { kind: 'draft' }>[]>();
+    const workflowGrades = new Map<string, Map<string, Extract<Event, { kind: 'grade' }>>>();
+    const postCalls = new Map<number, Usage[]>();
+    const rankedPosts = new Set<number>();
+    const samples = new Map<string, { quality: number; cost: number }[]>();
+
+    for (const event of events) {
+        switch (event.kind) {
+            case 'comparison': {
+                const [first, second] = event.workflowIds;
+                comparisons.set(first, second);
+                comparisons.set(second, first);
+                break;
+            }
+            case 'translation':
+                links.set(event.postId, event.sourceId);
+                break;
+            case 'call': {
+                if (!event.workflowId) break;
+                const calls = workflowCalls.get(event.workflowId) ?? [];
+                calls.push(event);
+                workflowCalls.set(event.workflowId, calls);
+                break;
+            }
+            case 'draft': {
+                const drafts = workflowDrafts.get(event.workflowId) ?? [];
+                drafts.push(event);
+                workflowDrafts.set(event.workflowId, drafts);
+                break;
+            }
+            case 'grade': {
+                const grades = workflowGrades.get(event.workflowId) ?? new Map();
+                grades.set(`${event.hash}:${event.grader}`, event);
+                workflowGrades.set(event.workflowId, grades);
+                break;
+            }
+            case 'publish': {
+                const previous = posts.get(event.postId);
+                posts.set(event.postId, { ...event, published: event.published || Boolean(previous?.published) });
+                if (event.workflowId) workflows.set(event.workflowId, event.postId);
+                if (!event.published || rankedPosts.has(event.postId)) break;
+                rankedPosts.add(event.postId);
+                if (!event.workflowId) break;
+                const drafts = workflowDrafts.get(event.workflowId) ?? [];
+                const draft = drafts.at(-1);
+                if (!draft || drafts.some(candidate => candidate.model !== draft.model)) break;
+                const grades = [...(workflowGrades.get(event.workflowId)?.values() ?? [])]
+                    .filter(grade => grade.hash === draft.hash);
+                const editorial = grades.filter(grade => grade.grader !== 'verification');
+                if (editorial.length === 0) break;
+                const factual = grades.find(grade => grade.grader === 'verification');
+                const editorScore = mean(editorial.map(grade => grade.score));
+                const quality = factual ? editorScore * 0.7 + factual.score * 0.3 : editorScore;
+                const writingWork = summarize((workflowCalls.get(event.workflowId) ?? [])
+                    .filter(call => ['writing', 'verification', 'editing', 'revision'].includes(call.task)));
+                if (writingWork.unknown || !writingWork.calls) break;
+                const modelSamples = samples.get(draft.model) ?? [];
+                modelSamples.push({ quality, cost: writingWork.cost });
+                samples.set(draft.model, modelSamples);
+                break;
+            }
+        }
+    }
+
+    for (const event of events) {
+        if (event.kind !== 'call') continue;
+        const alternative = event.workflowId ? comparisons.get(event.workflowId) : undefined;
+        let id = (event.workflowId ? workflows.get(event.workflowId) : undefined) ??
+            (alternative ? workflows.get(alternative) : undefined) ?? event.postId;
+        if (!id) continue;
+        const visited = new Set<number>();
+        while (links.has(id) && !visited.has(id)) {
+            visited.add(id);
+            id = links.get(id)!;
+        }
+        const calls = postCalls.get(id) ?? [];
+        calls.push(event);
+        postCalls.set(id, calls);
+    }
+
+    const models = [...samples].map(([id, entries]) => ({
+        id,
+        samples: entries.length,
+        quality: mean(entries.map(entry => entry.quality)),
+        averageCost: mean(entries.map(entry => entry.cost)),
+    }));
+    const eligible = models.filter(model => model.samples >= 3);
+    const lowestCost = eligible.length ? Math.min(...eligible.map(model => model.averageCost)) : 0;
+    const recommendations = eligible.map(model => ({
+        ...model,
+        score: 0.75 * model.quality / 10 + 0.25 * (lowestCost + 0.001) / (model.averageCost + 0.001),
+    })).sort((a, b) => b.score - a.score);
+
+    return {
+        models,
+        recommendations,
+        posts: [...postCalls].reverse().map(([id, calls]) => ({
+            id, title: posts.get(id)?.title ?? `WordPress #${id}`,
+            published: posts.get(id)?.published, ...summarize(calls),
+        })),
+    };
+}

@@ -319,7 +319,7 @@ export default function CommentsPage() {
                             </div>
                             <div
                                 className="text-neutral-300 text-sm prose prose-invert max-w-none"
-                                dangerouslySetInnerHTML={{ __html: comment.content.rendered }}
+                                dangerouslySetInnerHTML={{ __html: comment.content }}
                             />
                         </div>
                     ))

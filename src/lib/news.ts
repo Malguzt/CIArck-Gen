@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
 import { openRouterService } from './openrouter';
 
@@ -140,13 +141,21 @@ export class NewsService {
                 }
             }
 
+            // Replace the cache atomically, even when another user owns the old file.
+            const tempFile = `${TRENDS_FILE}.${randomUUID()}.tmp`;
             try {
-                fs.writeFileSync(TRENDS_FILE, JSON.stringify({
+                fs.writeFileSync(tempFile, JSON.stringify({
                     updatedAt: new Date().toISOString(),
                     trends: finalTrends
-                }, null, 2));
+                }, null, 2), { flag: 'wx' });
+                fs.renameSync(tempFile, TRENDS_FILE);
             } catch (err) {
                 console.error("Failed to save trends.json:", err);
+                try {
+                    fs.rmSync(tempFile, { force: true });
+                } catch (cleanupError) {
+                    console.warn('Failed to remove temporary trends cache:', cleanupError);
+                }
             }
 
             return finalTrends;

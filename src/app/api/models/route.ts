@@ -1,50 +1,24 @@
 import { NextResponse } from 'next/server';
+import { getEditorialMetrics } from '@/lib/model-metrics';
+import { getModelCatalog, resolveModels, supportsTask } from '@/lib/model-policy';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
     try {
-        const apiKey = process.env.OPENROUTER_API_KEY;
-        if (!apiKey) {
-            return NextResponse.json({ error: 'OpenRouter API Key is missing' }, { status: 500 });
-        }
-
-        const res = await fetch('https://openrouter.ai/api/v1/models', {
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
-                'X-Title': 'WordPress Blog Manager',
-            },
-            next: { revalidate: 3600 } // Cache for 1 hour
-        });
-
-        if (!res.ok) {
-            const errorText = await res.text();
-            console.error('OpenRouter API Error:', res.status, errorText);
-            throw new Error('Failed to fetch models from OpenRouter');
-        }
-
-        const data = await res.json();
-        const allModels = data.data || [];
-
-        // Derived from OpenRouter Rankings (March 2026)
-        const top10Ids = [
-            'openrouter/auto',                     // Hunter Alpha
-            'minimax/minimax-m2.5',                // MiniMax M2.5
-            'google/gemini-2.5-flash',              // Gemini 2.5 Flash
-            'stepfun/step-3.5-flash:free',         // Step 3.5 Flash (free)
-            'deepseek/deepseek-v3.2',              // DeepSeek V3.2
-            'anthropic/claude-sonnet-4.6',         // Claude Sonnet 4.6
-            'anthropic/claude-opus-4.6',           // Claude Opus 4.6
-            'moonshotai/kimi-k2.5',                // Kimi K2.5
-            'arcee-ai/trinity-large-preview:free', // Trinity Large Preview (free)
-            'openai/gpt-4o'                       // GPT-4o
-        ];
+        const catalog = await getModelCatalog();
+        const models = catalog.filter(model => supportsTask(model, 'writing'));
+        const available = new Set(models.map(model => model.id));
+        const { recommendations } = getEditorialMetrics();
+        const ranked = recommendations.filter(model => available.has(model.id));
 
         return NextResponse.json({
-            models: allModels,
-            top10Ids
+            models,
+            recommendations: ranked,
+            preferredIds: (await resolveModels('writing', undefined, catalog)).filter(id => available.has(id)),
         });
-    } catch (error: any) {
-        console.error('Error in /api/models:', error);
-        return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    } catch (error) {
+        console.error('Failed to load OpenRouter model catalog:', error);
+        return NextResponse.json({ error: 'Failed to load model catalog' }, { status: 502 });
     }
 }

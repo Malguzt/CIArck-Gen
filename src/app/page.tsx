@@ -1,7 +1,10 @@
 import Link from 'next/link';
+import EditorialMetrics from '@/components/editorial-metrics';
 import { Icons } from '@/components/Icons';
 import { newsService } from '@/lib/news';
 import { logsService } from '@/lib/logs';
+
+export const dynamic = 'force-dynamic';
 
 export default async function Home() {
   const trends = await newsService.getTrends();
@@ -83,6 +86,8 @@ export default async function Home() {
           </div>
         </div>
       </div>
+
+      <EditorialMetrics />
 
       {/* Recent Activity Logs */}
       <div className="p-6 rounded-2xl bg-neutral-900 border border-neutral-800">

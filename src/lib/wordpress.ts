@@ -61,6 +61,24 @@ export class WordPressService {
         }
     }
 
+    async setPostLanguage(postId: number, lang: string): Promise<void> {
+        if (!this.baseUrl || !this.authHeader) {
+            throw new Error('WordPress API credentials or URL missing.');
+        }
+
+        const response = await fetch(this.getApiUrl(`posts/${postId}`), {
+            method: 'POST',
+            headers: {
+                Authorization: this.authHeader,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ lang }),
+        });
+        if (!response.ok || (await response.json()).lang !== lang) {
+            throw new Error('WordPress did not save the post language.');
+        }
+    }
+
     async createPost(post: { title: string; content: string; status: 'publish' | 'draft'; authorId?: number }): Promise<BlogPost | null> {
         if (!this.baseUrl || !this.authHeader) {
             throw new Error('WordPress API credentials or URL missing.');
