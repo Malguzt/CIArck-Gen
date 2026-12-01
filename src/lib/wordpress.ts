@@ -1,4 +1,5 @@
 import { BlogPost, Comment, MediaItem } from './types';
+import { observePublishedSchedules } from './model-metrics';
 import { TrendItem } from './news';
 
 const WP_URL = process.env.WORDPRESS_URL;
@@ -25,15 +26,57 @@ export class WordPressService {
         return `${this.baseUrl}wp-json/wp/v2/${endpoint}`;
     }
 
-    async getPosts(lang: string = ''): Promise<BlogPost[]> {
+    private mapPost(post: {
+        id: number; status: BlogPost['status']; title?: { rendered: string };
+        content?: { rendered: string }; author?: number; date?: string; date_gmt?: string;
+        lang?: string; translations?: Record<string, number>; featured_media?: number;
+        _embedded?: { 'wp:featuredmedia'?: { source_url?: string }[] };
+    }): BlogPost {
+        return {
+            id: post.id,
+            title: post.title?.rendered || '',
+            content: post.content?.rendered || '',
+            status: post.status,
+            authorId: post.author,
+            date: post.date,
+            dateGmt: post.date_gmt ? `${post.date_gmt.replace(/Z$/, '')}Z` : undefined,
+            lang: post.lang || undefined,
+            translations: post.translations,
+            featured_media: post.featured_media,
+            featured_media_url: post._embedded?.['wp:featuredmedia']?.[0]?.source_url || '',
+        };
+    }
+
+    private async requestPost(endpoint: string, changes?: object): Promise<BlogPost> {
+        if (!this.baseUrl || !this.authHeader) throw new Error('WordPress API credentials or URL missing.');
+        const response = await fetch(this.getApiUrl(endpoint), {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(15000),
+            headers: { Authorization: this.authHeader, 'Content-Type': 'application/json' },
+            ...(changes && { method: 'POST', body: JSON.stringify(changes) }),
+        });
+        if (!response.ok) throw new Error(`WordPress returned HTTP ${response.status} for ${endpoint.split('?')[0]}.`);
+        return this.mapPost(await response.json());
+    }
+
+    getPost(id: number): Promise<BlogPost> {
+        return this.requestPost(`posts/${id}?context=edit`);
+    }
+
+    setPublicationDate(id: number, dateGmt: string, status: 'publish' | 'future'): Promise<BlogPost> {
+        return this.requestPost(`posts/${id}`, { status, date_gmt: dateGmt });
+    }
+
+    async getPosts(lang: string = '', strict = false): Promise<BlogPost[]> {
         if (!this.baseUrl) return [];
 
         try {
             const endpoint = lang 
-                ? `posts?status=publish,draft&per_page=100&lang=${lang}&_embed`
-                : 'posts?status=publish,draft&per_page=100&_embed';
+                ? `posts?status=publish,draft,future&per_page=100&lang=${encodeURIComponent(lang)}&_embed`
+                : 'posts?status=publish,draft,future&per_page=100&_embed';
 
             const response = await fetch(this.getApiUrl(endpoint), {
+                cache: 'no-store',
                 headers: this.authHeader ? { 'Authorization': this.authHeader } : {},
             });
 
@@ -43,19 +86,11 @@ export class WordPressService {
 
             const data = await response.json();
 
-            return data.map((post: any) => ({
-                id: post.id,
-                title: post.title?.rendered || '',
-                content: post.content?.rendered || '',
-                status: post.status,
-                authorId: post.author,
-                date: post.date,
-                lang: post.lang || null,
-                translations: post.translations,
-                featured_media: post.featured_media,
-                featured_media_url: post._embedded?.['wp:featuredmedia']?.[0]?.source_url || '',
-            }));
+            const posts: BlogPost[] = data.map((post: Parameters<WordPressService['mapPost']>[0]) => this.mapPost(post));
+            observePublishedSchedules(posts);
+            return posts;
         } catch (error) {
+            if (strict) throw error;
             console.error('Failed to fetch posts:', error);
             return [];
         }
@@ -109,22 +144,14 @@ export class WordPressService {
             }
 
             const data = await response.json();
-            return {
-                id: data.id,
-                title: data.title?.rendered || '',
-                content: data.content?.rendered || '',
-                status: data.status,
-                date: data.date,
-                lang: data.lang,
-                translations: data.translations,
-            };
+            return this.mapPost(data);
         } catch (error) {
             console.error('Failed to create post:', error);
             throw error;
         }
     }
 
-    async updatePost(postId: number, post: { title: string; content: string; status: 'publish' | 'draft'; authorId?: number }): Promise<BlogPost | null> {
+    async updatePost(postId: number, post: { title: string; content: string; status: 'publish' | 'draft' | 'future'; authorId?: number; dateGmt?: string }): Promise<BlogPost | null> {
         if (!this.baseUrl || !this.authHeader) {
             throw new Error('WordPress API credentials or URL missing.');
         }
@@ -134,6 +161,7 @@ export class WordPressService {
                 title: post.title,
                 content: post.content,
                 status: post.status,
+                ...(post.dateGmt && { date_gmt: post.dateGmt }),
             };
             if (post.authorId) {
                 requestBody.author = post.authorId;
@@ -154,17 +182,7 @@ export class WordPressService {
             }
 
             const data = await response.json();
-            return {
-                id: data.id,
-                title: data.title?.rendered || '',
-                content: data.content?.rendered || '',
-                status: data.status,
-                authorId: data.author,
-                date: data.date,
-                lang: data.lang || null,
-                translations: data.translations,
-                featured_media: data.featured_media,
-            };
+            return this.mapPost(data);
         } catch (error) {
             console.error(`Failed to update post ${postId}:`, error);
             throw error;
@@ -228,16 +246,7 @@ export class WordPressService {
                 }
             }
 
-            return {
-                id: data.id,
-                title: data.title?.rendered || '',
-                content: data.content?.rendered || '',
-                status: data.status,
-                date: data.date,
-                lang: data.lang,
-                translations: data.translations,
-                featured_media: data.featured_media,
-            };
+            return this.mapPost(data);
         } catch (error) {
             console.error('Failed to create translation:', error);
             throw error;

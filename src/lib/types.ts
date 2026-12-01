@@ -20,9 +20,10 @@ export interface BlogPost {
     id?: number;
     title: string;
     content: string;
-    status: 'publish' | 'draft' | 'pending';
+    status: 'publish' | 'draft' | 'pending' | 'future' | 'private';
     authorId?: number;
     date?: string;
+    dateGmt?: string;
     lang?: string;
     translations?: Record<string, number>;
     featured_media?: number;
@@ -101,3 +102,9 @@ export interface ModelComparison {
 }
 
 export type ModelComparisonResult = ModelComparison | { requestedModel: string; error: string; cost: number; unknown: number };
+
+export interface PublicationSuggestion {
+    date: string;
+    time: string;
+    reason: string;
+}

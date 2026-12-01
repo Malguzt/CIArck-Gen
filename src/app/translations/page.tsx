@@ -1,12 +1,18 @@
+import { metricPostId } from '@/lib/model-metrics';
 import { wordpressService } from '@/lib/wordpress';
 import TranslationsList from './translation-list';
 
 export const revalidate = 0; // Disable static caching for this page
 
-export default async function TranslationsPage() {
+export default async function TranslationsPage({ searchParams }: { searchParams: Promise<{ postId?: string }> }) {
+    const initialScheduleId = metricPostId((await searchParams).postId);
     // Fetch all posts — the CIArck Multilang plugin exposes lang & translations fields.
     // We fetch a larger batch to build the translations matrix.
     const allPosts = await wordpressService.getPosts();
+    if (initialScheduleId && !allPosts.some(post => post.id === initialScheduleId)) {
+        const requested = await wordpressService.getPost(initialScheduleId).catch(() => null);
+        if (requested) allPosts.unshift(requested);
+    }
 
     return (
         <div className="space-y-6">
@@ -19,7 +25,7 @@ export default async function TranslationsPage() {
                 </div>
             </header>
 
-            <TranslationsList initialPosts={allPosts} />
+            <TranslationsList initialPosts={allPosts} initialScheduleId={initialScheduleId} />
         </div>
     );
 }

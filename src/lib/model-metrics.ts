@@ -2,9 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ValidationReport } from './types';
+import type { BlogPost, ValidationReport } from './types';
 
-export type ModelTask = 'writing' | 'translation' | 'verification' | 'editing' | 'revision' |
+export type ModelTask = 'writing' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
     'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
 
@@ -18,7 +18,8 @@ type Event = Usage |
     { kind: 'grade'; workflowId: string; hash: string; grader: string; score: number } |
     { kind: 'publish'; workflowId?: string; postId: number; title: string; published: boolean } |
     { kind: 'translation'; postId: number; sourceId: number } |
-    { kind: 'comparison'; workflowIds: [string, string] };
+    { kind: 'comparison'; workflowIds: [string, string] } |
+    { kind: 'scheduled'; postId: number };
 
 const context = new AsyncLocalStorage<Scope & { model?: string }>();
 const directory = path.join(process.cwd(), 'data');
@@ -91,6 +92,24 @@ export function postWorkflowId(value: unknown, postId?: number): string | undefi
     if (id || !postId) return id;
     for (const event of readMetrics().reverse()) {
         if (event.kind === 'publish' && event.postId === postId && event.workflowId) return event.workflowId;
+    }
+}
+
+export function observePublishedSchedules(posts: BlogPost[]) {
+    const live = new Map(posts.flatMap(post => post.id && post.status === 'publish' ? [[post.id, post] as const] : []));
+    if (!live.size) return;
+    const pending = new Set<number>();
+    const workflows = new Map<number, string>();
+    for (const event of readMetrics()) {
+        if (event.kind === 'scheduled') pending.add(event.postId);
+        if (event.kind === 'publish') {
+            if (event.workflowId) workflows.set(event.postId, event.workflowId);
+            if (event.published) pending.delete(event.postId);
+        }
+    }
+    for (const postId of pending) {
+        const post = live.get(postId);
+        if (post) recordMetric({ kind: 'publish', postId, title: post.title, workflowId: workflows.get(postId), published: true });
     }
 }
 

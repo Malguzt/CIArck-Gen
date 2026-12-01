@@ -356,7 +356,7 @@ export default function NewPostForm() {
         }
     };
 
-    const handlePublish = async (status: 'publish' | 'draft') => {
+    const handlePublish = async (status: 'publish' | 'draft', openSchedule = false) => {
         if (!generatedContent) return;
         setIsPublishing(true);
         try {
@@ -376,7 +376,14 @@ export default function NewPostForm() {
 
             if (!res.ok) throw new Error('Publishing failed');
 
-            const actionLabel = status === 'publish' ? 'published' : 'saved as draft';
+            const post = await res.json();
+            if (openSchedule && post.id) {
+                router.push(`/translations?postId=${post.id}`);
+                return;
+            }
+
+            const actionLabel = post.status === 'future' ? 'updated with its scheduled date' :
+                post.status === 'publish' ? 'published' : 'saved as draft';
             alert(mode === 'existing' ? `Existing post ${actionLabel} successfully!` : `Post ${actionLabel} successfully!`);
             router.push('/');
         } catch (err) {
@@ -881,6 +888,15 @@ export default function NewPostForm() {
                             >
                                 {mode === 'existing' ? 'Update Draft' : 'Save as Draft'}
                             </button>
+                            {mode === 'new' && (
+                                <button
+                                    onClick={() => handlePublish('draft', true)}
+                                    disabled={isPublishing || isValidating || isEditing || isRevising}
+                                    className="rounded-xl border border-blue-500/50 px-4 py-3 text-sm font-semibold text-blue-300 hover:bg-blue-500/10 disabled:opacity-50"
+                                >
+                                    Save draft &amp; set date
+                                </button>
+                            )}
                             <button
                                 onClick={() => handlePublish('publish')}
                                 disabled={isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}

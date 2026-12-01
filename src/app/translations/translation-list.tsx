@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BlogPost, Profile } from '@/lib/types';
+import PublicationDialog from './publication-dialog';
 import { Icons } from '@/components/Icons';
 
 interface TranslationsListProps {
     initialPosts: BlogPost[];
+    initialScheduleId?: number;
 }
 
 const SUPPORTED_LANGUAGES = [
@@ -49,7 +51,7 @@ interface PreviewData {
     featuredMedia?: number;
 }
 
-export default function TranslationsList({ initialPosts }: TranslationsListProps) {
+export default function TranslationsList({ initialPosts, initialScheduleId }: TranslationsListProps) {
     const [posts, setPosts] = useState<BlogPost[]>(initialPosts);
     const [profiles, setProfiles] = useState<Profile[]>([]);
     const [selectedProfileId, setSelectedProfileId] = useState<string>('');
@@ -57,8 +59,20 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
     const [error, setError] = useState<string | null>(null);
     const [previewData, setPreviewData] = useState<PreviewData | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [publicationPost, setPublicationPost] = useState<BlogPost>();
 
-    useState(() => {
+    useEffect(() => {
+        if (initialScheduleId) setPublicationPost(initialPosts.find(post => post.id === initialScheduleId));
+    }, [initialPosts, initialScheduleId]);
+
+    const updatePublicationPosts = (updated: BlogPost[]) => {
+        setPosts(previous => previous.map(post => {
+            const match = updated.find(version => version.id === post.id);
+            return match ? { ...post, status: match.status, date: match.date, dateGmt: match.dateGmt } : post;
+        }));
+    };
+
+    useEffect(() => {
         const loadProfiles = async () => {
             try {
                 const res = await fetch('/api/profiles');
@@ -70,8 +84,8 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                 console.error('Failed to fetch profiles', err);
             }
         };
-        loadProfiles();
-    });
+        void loadProfiles();
+    }, []);
 
     const getGroupedPosts = () => {
         const grouped: { [key: number]: { post: BlogPost, langs: Record<string, number> } } = {};
@@ -202,7 +216,6 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                     title: previewData.translatedTitle,
                     content: previewData.translatedContent,
                     targetLanguage: previewData.targetLang,
-                    translations: currentTranslations,
                     authorId: selectedProfile?.wordpressAuthorId || previewData.originalPost.authorId,
                     featuredMedia: previewData.featuredMedia,
                 })
@@ -235,7 +248,10 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
             });
 
             setPreviewData(null);
-            alert(`Translation to ${previewData.targetLang} published successfully.`);
+            const status = data.post.status;
+            const message = status === 'future' ? 'scheduled with the original' :
+                status === 'publish' ? 'published with the original date' : 'saved as a draft';
+            alert(`Translation to ${previewData.targetLang} ${message}.`);
 
         } catch (err: unknown) {
             console.error(err);
@@ -251,6 +267,11 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
 
     return (
         <div className="bg-neutral-900 rounded-2xl border border-neutral-800 overflow-hidden relative">
+            {publicationPost && (
+                <PublicationDialog key={publicationPost.id} post={publicationPost}
+                    editors={profiles.filter(profile => /editor/i.test(profile.role))}
+                    onUpdate={updatePublicationPosts} onClose={() => setPublicationPost(undefined)} />
+            )}
             {error && (
                 <div className="p-4 bg-red-500/10 border-b border-red-500/20 text-red-500 text-sm">
                     {error}
@@ -279,6 +300,10 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                                         <div className="text-xs text-neutral-500 mt-1">
                                             Status: <span className="capitalize">{post.status}</span> • ID: {post.id} • Lang: <span className="uppercase text-blue-400 font-bold">{post.lang}</span>
                                         </div>
+                                        <button type="button" onClick={() => setPublicationPost(post)}
+                                            className="mt-2 text-xs font-medium text-blue-300 hover:underline">
+                                            {post.status === 'future' ? `Scheduled · ${post.date?.slice(0, 10) ?? ''}` : 'Publication date'}
+                                        </button>
                                     </div>
                                 </td>
                                 
@@ -327,6 +352,10 @@ export default function TranslationsList({ initialPosts }: TranslationsListProps
                                         <div className="text-xs text-neutral-500 mt-1">
                                             Status: <span className="capitalize">{post.status}</span> • ID: {post.id} • <span className="text-yellow-500">Unlinked</span>
                                         </div>
+                                        <button type="button" onClick={() => setPublicationPost(post)}
+                                            className="mt-2 text-xs font-medium text-blue-300 hover:underline">
+                                            {post.status === 'future' ? `Scheduled · ${post.date?.slice(0, 10) ?? ''}` : 'Publication date'}
+                                        </button>
                                     </div>
                                 </td>
                                 <td colSpan={SUPPORTED_LANGUAGES.length} className="p-4 text-center">
