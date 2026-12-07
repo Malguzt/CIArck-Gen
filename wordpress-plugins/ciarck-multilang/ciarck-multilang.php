@@ -3,7 +3,7 @@
  * Plugin Name: CIArck Multilang
  * Plugin URI:  https://github.com/Malguzt/CIArck-Gen
  * Description: Lightweight multilingual post management. Exposes "lang" and "translations" fields via the WP REST API, enabling external apps to create and link translated posts without heavy third-party plugins.
- * Version:     1.0.2
+ * Version:     1.0.3
  * Author:      CIArck
  * License:     GPL-2.0-or-later
  * Text Domain: ciarck-multilang
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /* ─────────────────────────────────────────────
  * Constants
  * ───────────────────────────────────────────── */
-define( 'CIARCK_ML_VERSION', '1.0.2' );
+define( 'CIARCK_ML_VERSION', '1.0.3' );
 define( 'CIARCK_ML_TABLE',   'ciarck_translations' );
 
 /* ─────────────────────────────────────────────
@@ -350,6 +350,11 @@ add_action( 'pre_get_posts', 'ciarck_ml_frontend_lang_filter' );
 
 function ciarck_ml_frontend_lang_filter( $query ) {
     if ( is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+        return;
+    }
+
+    // A permalink already identifies its post, regardless of the archive language.
+    if ( $query->is_singular() ) {
         return;
     }
 

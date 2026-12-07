@@ -11,6 +11,8 @@ x-ciarck-debt-status: "open"
 
 Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
 
+La versión 1.0.3 excluye los enlaces individuales del filtro de idioma del listado. La separación de responsabilidades y la consistencia de grupos siguen pendientes.
+
 ## Deuda observada
 
 El archivo principal contiene esquema SQL, escritura de grupos, REST, hooks de listado y selectores de interfaz. La desinstalación también conoce la tabla.
