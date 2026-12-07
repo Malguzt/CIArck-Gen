@@ -7,6 +7,8 @@ import { useState, useEffect } from 'react';
 import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';
 import WordPressAuthorField from '@/components/wordpress-author-field';
+import GradePanel from '@/components/grade-panel';
+import type { GradeInput } from '@/lib/grader-types';
 import { Icons } from '@/components/Icons';
 import { BlogPost, ModelComparison, ModelComparisonResult, Profile, ScoredSuggestion, ValidationReport } from '@/lib/types';
 
@@ -105,6 +107,8 @@ export default function NewPostForm() {
     const [suggestions, setSuggestions] = useState<ScoredSuggestion[]>([]);
     const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
 
+    const [draftGradeInput, setDraftGradeInput] = useState<GradeInput>();
+    const [ideasGradeInput, setIdeasGradeInput] = useState<GradeInput>();
     const [generatedContent, setGeneratedContent] = useState<{ title: string; content: string } | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
@@ -135,6 +139,7 @@ export default function NewPostForm() {
         const existing = existingPosts.find(p => p.id === postId);
         if (!existing) return;
         setWorkflowId(undefined);
+        setDraftGradeInput(undefined);
         setCreditedProfileId(existing.authorId ? profiles.find(profile => profile.wordpressAuthorId === existing.authorId)?.id : undefined);
         setSelectedExistingPostId(postId);
         setGeneratedContent({ title: existing.title, content: existing.content });
@@ -166,6 +171,13 @@ export default function NewPostForm() {
                 const dataSuggestions = await resSuggestions.json();
                 if (dataSuggestions?.suggestions) {
                     setSuggestions(dataSuggestions.suggestions);
+                    if (Array.isArray(dataSuggestions.suggestions) && dataSuggestions.suggestions.length) {
+                        const proposals = dataSuggestions.suggestions.map((item: ScoredSuggestion, index: number) => `${index + 1}. ${item.title}`);
+                        const recentTitles = Array.isArray(dataPosts) ? dataPosts.filter((post: BlogPost) => post.status === 'publish')
+                            .slice(0, 30).map((post: BlogPost) => post.title).join('\n') : '';
+                        setIdeasGradeInput({ kind: 'topics', artifact: proposals.join('\n'), brief: topic || 'Blog de viajes y trabajo remoto',
+                            source: recentTitles, reference: 'Sugerencias de títulos' });
+                    }
                 }
 
                 // Fetch models
@@ -204,6 +216,8 @@ export default function NewPostForm() {
 
             const data = await res.json();
             setGeneratedContent(data);
+            setDraftGradeInput({ kind: 'article', artifact: `${data.title}\n${data.content}`, brief: [topic, context].filter(Boolean).join('\n'),
+                workflowId: id, reference: data.title });
             setCreditedProfileId(profileId || undefined);
             setSelectedExistingPostId(null);
             clearReviewState();
@@ -241,11 +255,22 @@ export default function NewPostForm() {
         setCreditedProfileId(draft.writerProfileId);
         setSelectedExistingPostId(null);
         setGeneratedContent({ title: draft.title, content: draft.content });
+        setDraftGradeInput({ kind: 'article', artifact: `${draft.title}\n${draft.content}`, brief: draft.title,
+            workflowId: draft.workflowId, reference: draft.title });
         setValidationReport(draft.report);
         setEditorSuggestions({ [draft.editorName]: draft.suggestions });
         if (draft.grade !== undefined) setEditorGrades({ [draft.editorName]: draft.grade });
         setComparisonResults([]);
     };
+
+    const comparedDrafts = comparisonResults.filter((result): result is ModelComparison => 'content' in result)
+        .sort((a, b) => a.workflowId.localeCompare(b.workflowId));
+    const comparisonGradeInput: GradeInput | undefined = comparedDrafts.length === 2 ? {
+        kind: 'article', comparison: true, brief: 'Compara dos borradores anónimos del mismo encargo.',
+        artifact: comparedDrafts
+            .map((draft, index) => `${index === 0 ? 'A' : 'B'} · ${draft.title}\n${draft.content}`).join('\n\n'),
+        reference: 'Comparación de borradores',
+    } : undefined;
 
     const handleLoadExistingPost = () => {
         if (!selectedExistingPostId) {
@@ -354,6 +379,9 @@ export default function NewPostForm() {
             const data = await res.json();
             // Update the main content box with the newly revised HTML
             setGeneratedContent(prev => prev ? { ...prev, content: data.revisedContent } : null);
+            setDraftGradeInput({ kind: 'article', artifact: `${generatedContent.title}\n${data.revisedContent}`,
+                brief: draftGradeInput?.brief || generatedContent.title, source: previousContent, workflowId,
+                postId: selectedExistingPostId ?? undefined, reference: generatedContent.title });
             const diff = computeContentDiff(previousContent, data.revisedContent || '');
             setValidationReport(null);
             setRevisionDiff(diff);
@@ -443,6 +471,7 @@ export default function NewPostForm() {
                                 setCreditedProfileId(undefined);
                                 setSelectedExistingPostId(null);
                                 setGeneratedContent(null);
+                                setDraftGradeInput(undefined);
                                 clearReviewState();
                                 setError('');
                             }}
@@ -462,6 +491,7 @@ export default function NewPostForm() {
                                 setWorkflowId(undefined);
                                 setCreditedProfileId(undefined);
                                 setGeneratedContent(null);
+                                setDraftGradeInput(undefined);
                                 clearReviewState();
                                 setError('');
                             }}
@@ -650,6 +680,7 @@ export default function NewPostForm() {
                             </button>
                         </div>
                         <p className="text-xs text-neutral-400">Runs two drafts, two fact checks and two AI editor reviews using the same brief. Each run uses OpenRouter credits.</p>
+                        {comparisonGradeInput && <GradePanel input={comparisonGradeInput} />}
                         {comparisonResults.length > 0 && (
                             <div className="grid gap-3 md:grid-cols-2" aria-live="polite">
                                 {comparisonResults.map(result => (
@@ -664,7 +695,9 @@ export default function NewPostForm() {
                                         </p>
                                         {'error' in result ? <p className="text-red-400">{result.error}</p> : (
                                             <>
-                                                <p>{result.title}</p>
+                                                <p>{comparedDrafts.length === 2 ?
+                                                    `${result.workflowId === comparedDrafts[0].workflowId ? 'A' : 'B'} · `
+                                                    : ''}{result.title}</p>
                                                 <p className="text-neutral-400">
                                                     Editor {result.grade === undefined ? 'grade unavailable' : `${result.grade}/10`}
                                                     {' · '}{result.report.false.length} false · {result.report.doubtful.length} doubtful claims
@@ -713,6 +746,7 @@ export default function NewPostForm() {
                 )}
             </div>
 
+            {mode === 'new' && ideasGradeInput && <GradePanel input={ideasGradeInput} />}
             {generatedContent && mode === 'new' && creditedProfileId && (
                 <p className="text-sm text-neutral-300">
                     Autor del borrador: {profiles.find(profile => profile.id === creditedProfileId)?.name}
@@ -720,6 +754,8 @@ export default function NewPostForm() {
             )}
             {generatedContent && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    {draftGradeInput && <GradePanel input={draftGradeInput} />}
+
                     <div className="p-6 rounded-2xl bg-neutral-900 border border-neutral-800">
                         <input
                             className="w-full bg-transparent text-2xl font-bold outline-none mb-4"

@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BlogPost, ValidationReport } from './types';
 
-export type ModelTask = 'writing' | 'editorialDesk' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
+export type ModelTask = 'writing' | 'grading' | 'imageGrading' | 'editorialDesk' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
     'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
 

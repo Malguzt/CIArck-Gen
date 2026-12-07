@@ -23,6 +23,7 @@ export interface DeskRun {
     startedAt: string;
     editorName: string;
     editorId?: string;
+    graderAdjustments?: { kind: string; criterion: string; before: number; after: number; reason: string }[];
     processImprovements?: {
         stage: string;
         priority: 'alta' | 'media' | 'baja';

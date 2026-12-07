@@ -3,6 +3,7 @@
 import { getEditorialMetrics, type ModelTask } from '@/lib/model-metrics';
 
 const labels: Record<ModelTask, string> = {
+    grading: 'Quality evaluation', imageGrading: 'Image evaluation',
     writing: 'Drafting', editorialDesk: 'Editorial desk', memoryCondensation: 'Memory condensation', scheduling: 'Publication date suggestion', verification: 'Fact-checking', editing: 'Editorial review', revision: 'Rewriting',
     translation: 'Translation', image: 'Image generation', imagePrompt: 'Image prompt',
     imageDescription: 'Image description', imagePromptTranslation: 'Image prompt translation',

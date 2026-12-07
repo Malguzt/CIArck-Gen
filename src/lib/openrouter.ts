@@ -22,7 +22,7 @@ export class OpenRouterService {
 
     private async runCompletion(
         task: ModelTask,
-        messages: OpenRouterMessage[],
+        messages: (OpenRouterMessage | { role: 'user'; content: ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] })[],
         requested?: string,
         exactModel = false,
     ): Promise<string> {
@@ -87,6 +87,16 @@ export class OpenRouterService {
             cost: typeof usage?.cost === 'number' && Number.isFinite(usage.cost) ? usage.cost :
                 (status !== undefined && status >= 400 && status < 500 && status !== 408 ? 0 : undefined),
         });
+    }
+
+    async gradeArtifact(instruction: string, evidence: unknown, imageUrl?: string): Promise<unknown> {
+        const text = JSON.stringify(evidence);
+        const output = await this.runCompletion(imageUrl ? 'imageGrading' : 'grading', [
+            { role: 'system', content: instruction },
+            imageUrl ? { role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: imageUrl } }] } :
+                { role: 'user', content: text },
+        ]);
+        return JSON.parse(output.trim().replace(/^\`\`\`(?:json)?\s*/, '').replace(/\s*\`\`\`$/, ''));
     }
 
     async condenseProfileMemory(memories: string[]): Promise<unknown> {

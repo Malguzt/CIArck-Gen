@@ -3,6 +3,8 @@
 // TODO: 009 — ../../../docs/technicalDebt/DT-009-ejecucion-del-escritorio.md
 
 import Link from 'next/link';
+import GraderSettings from '@/components/grader-settings';
+import { isGraderKind, rubricCriteria } from '@/lib/grader-types';
 import { useEffect, useState } from 'react';
 import type { TrafficComparison } from '@/lib/google-analytics';
 import type { DeskNote, DeskRun } from '@/lib/editorial-desk-store';
@@ -228,6 +230,17 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                             </ol>
                         </section>
                     )}
+                    {!!report.graderAdjustments?.length && (
+                        <section className={panel}>
+                            <h3 className="text-xl font-semibold text-white">Ajustes de graders aplicados por la editora</h3>
+                            <ul className="space-y-2 text-sm text-neutral-300">
+                                {report.graderAdjustments.map(({ kind, criterion, before, after, reason }) => {
+                                    const labels: Record<string, string> = isGraderKind(kind) ? rubricCriteria[kind] : {};
+                                    return <li key={kind}>{labels[criterion] ?? criterion} · {before} → {after} · {reason}</li>;
+                                })}
+                            </ul>
+                        </section>
+                    )}
                     {!!report.learning?.length && (
                         <section className={panel}>
                             <h3 className="text-xl font-semibold text-white">Ajustes al método de la editora</h3>
@@ -256,6 +269,7 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                     )}
                 </>
             )}
+            <GraderSettings refreshKey={runs[0]?.status === 'complete' ? runs[0].id : undefined} />
             <AuthorCorrection writers={writers} />
         </div>
     );

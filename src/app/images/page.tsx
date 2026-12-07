@@ -4,6 +4,8 @@
 // TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
 
 import { useState, useEffect, useRef } from 'react';
+import GradePanel, { GradeResult } from '@/components/grade-panel';
+import type { ArtifactGrade, GradeInput } from '@/lib/grader-types';
 import { Icons } from '@/components/Icons';
 import { BlogPost, MediaItem } from '@/lib/types';
 
@@ -35,6 +37,15 @@ const LANGUAGE_LABELS: Record<string, string> = SUPPORTED_LANGUAGE_OPTIONS.reduc
 export default function ImagesPage() {
     const [posts, setPosts] = useState<BlogPost[]>([]);
     const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
+    const [generatedGrades, setGeneratedGrades] = useState<GradeInput[]>([]);
+    const [savedGrades, setSavedGrades] = useState<ArtifactGrade[]>([]);
+    function evaluateUploadedImage(media: MediaItem, postId: number, prompt: string, title: string) {
+        setGeneratedGrades(previous => [...previous, {
+            kind: 'image', artifact: title || media.title || 'Portada',
+            brief: prompt, postId, reference: String(media.id), imageUrl: media.source_url,
+            dimensions: media.media_details,
+        }]);
+    }
     const [media, setMedia] = useState<MediaItem[]>([]);
     const [discarded, setDiscarded] = useState<Record<number, string | undefined>>({});
     const [showDiscarded, setShowDiscarded] = useState(false);
@@ -90,6 +101,7 @@ export default function ImagesPage() {
             if (!res.ok) throw new Error(data.error);
             if (request !== mediaRequest.current) return;
             setMedia(data.media || []);
+            setSavedGrades(data.grades ?? []);
             setDiscarded(Object.fromEntries((data.discarded ?? []).map((item: { mediaId: number; reason?: string }) =>
                 [item.mediaId, item.reason])));
         } catch {
@@ -254,6 +266,7 @@ export default function ImagesPage() {
                     }),
                 });
                 if (uploadRes.ok) {
+                    evaluateUploadedImage((await uploadRes.json()).media, selectedPostId, generatedPrompt, selectedPost?.title ?? '');
                     if (selectedPostId) fetchMedia(selectedPostId);
                     setGeneratedPrompt('');
                 } else {
@@ -336,6 +349,8 @@ export default function ImagesPage() {
                     if (!uploadRes.ok) {
                         throw new Error('Failed to upload translated image');
                     }
+                    evaluateUploadedImage((await uploadRes.json()).media, targetPostId, transData.translatedPrompt,
+                        posts.find(item => item.id === targetPostId)?.title ?? '');
                 } catch (targetErr: any) {
                     failures.push(`${targetLanguage} (${targetErr?.message || 'failed'})`);
                 }
@@ -547,6 +562,18 @@ export default function ImagesPage() {
                             </div>
                         )}
 
+                        {generatedGrades.map(input => (
+                            <div key={input.reference} hidden={input.postId !== selectedPostId} className="space-y-1">
+                                <p className="text-xs text-neutral-400">Imagen #{input.reference}</p>
+                                <GradePanel input={input} />
+                            </div>
+                        ))}
+                        {savedGrades.filter(grade => !generatedGrades.some(input => input.reference === grade.reference)).map(grade => (
+                            <div key={grade.id} className="space-y-1">
+                                <p className="text-xs text-neutral-400">Imagen #{grade.reference}</p>
+                                <GradeResult grade={grade} />
+                            </div>
+                        ))}
                         {/* Media Gallery */}
                         <div className="space-y-4 pb-12">
                             <div className="flex items-center justify-between px-2">

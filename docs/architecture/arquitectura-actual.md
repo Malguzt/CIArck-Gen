@@ -24,3 +24,9 @@ Las nuevas memorias se incorporan al perfil antes de intentar su condensación c
 Después de un análisis completo, la editora registra ajustes a su método con evidencia y una comprobación para más adelante. El escritorio vuelve a presentar esos ajustes y los indicadores de referencia en el siguiente análisis del mismo perfil. Los ajustes orientan la evaluación editorial. La configuración del modelo sigue en la política de OpenRouter.
 
 El escritorio revisa el proceso desde la búsqueda de temas hasta el seguimiento posterior a la publicación. El cierre guarda propuestas priorizadas con etapa, evidencia o hipótesis, acción y forma de medirla. El siguiente informe puede consultar las propuestas previas. Los intentos acumulados por tarea de OpenRouter aportan señales de fallos, latencia y costo, con una cobertura distinta de la del calendario o la participación de la audiencia.
+
+## Evaluaciones automáticas y calibración
+
+Las vistas solicitan un grader después de generar un lote de ideas, un borrador o revisión, una traducción o una imagen subida. La comparación de borradores envía opciones anónimas A/B. La evaluación de un artículo incluye una comprobación factual por separado. Las traducciones comparan los destinos de enlaces y medios, y las imágenes usan inspección multimodal del texto visible junto con dimensiones de la biblioteca de WordPress. La evaluación corresponde a la versión enviada al grader.
+
+El grader guarda criterios, observaciones críticas y versión de la rúbrica. El usuario puede registrar aceptación o necesidad de cambios y modificar pesos de 1 a 5. La editora puede aplicar hasta dos ajustes incrementales por análisis cuando cita al menos dos evaluaciones de la misma rúbrica vigente con decisiones registradas. Los ajustes afectan evaluaciones futuras y conservan los criterios y las observaciones críticas. Las evaluaciones pueden consumir créditos de OpenRouter.

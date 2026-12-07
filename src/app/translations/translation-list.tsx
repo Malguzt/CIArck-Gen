@@ -6,6 +6,8 @@
 import { useEffect, useState } from 'react';
 import { BlogPost, Profile } from '@/lib/types';
 import PublicationDialog from './publication-dialog';
+import GradePanel from '@/components/grade-panel';
+import type { GradeInput } from '@/lib/grader-types';
 import { Icons } from '@/components/Icons';
 
 interface TranslationsListProps {
@@ -51,6 +53,7 @@ interface PreviewData {
     translatedTitle: string;
     translatedContent: string;
     featuredMedia?: number;
+    gradeInput: GradeInput;
 }
 
 export default function TranslationsList({ initialPosts, initialScheduleId }: TranslationsListProps) {
@@ -167,6 +170,11 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                     translatedTitle: data.translated.title,
                     translatedContent: data.translated.content,
                     featuredMedia: originalPost.featured_media,
+                    gradeInput: {
+                        kind: 'translation', artifact: `${data.translated.title}\n${data.translated.content}`,
+                        source: `${originalPost.title}\n${originalPost.content}`, brief: `Idioma final: ${targetLang}`,
+                        postId: originalPost.id, reference: `${originalPost.id} · ${targetLang}`,
+                    },
                 };
             }));
 
@@ -435,6 +443,13 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                         </div>
 
                         {error && <p role="alert" className="px-4 py-2 text-sm text-red-300">{error}</p>}
+                        <div className="max-h-36 shrink-0 overflow-y-auto px-4 py-2">
+                            {previews.map(candidate => (
+                                <div key={candidate.targetLang} hidden={candidate.targetLang !== previewData.targetLang}>
+                                    <GradePanel input={candidate.gradeInput} />
+                                </div>
+                            ))}
+                        </div>
                         {/* Split View */}
                         <div className="flex-1 overflow-hidden flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-neutral-800 bg-neutral-950">
                             

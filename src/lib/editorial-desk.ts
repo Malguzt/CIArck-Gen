@@ -6,6 +6,8 @@ import { analysisService } from './analysis';
 import { getDeskRuns, saveDeskRun, type DeskNote, type DeskRun } from './editorial-desk-store';
 import { getArticleAnalytics } from './google-analytics';
 import { getImageFeedback } from './image-feedback';
+import { changeRubric, getGraderState } from './grader-store';
+import { isGraderKind, rubricCriteria } from './grader-types';
 import { getEditorialMetrics } from './model-metrics';
 import { openRouterService } from './openrouter';
 import type { Profile } from './types';
@@ -135,9 +137,23 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
         'Después de publicar: cobertura y rendimiento en GA4, comentarios, calidad, costos y memoria editorial.',
     ];
 
+    const graderState = getGraderState();
+    const discardedMedia = new Set(images.discarded.map(image => String(image.mediaId)));
+    const gradeExamples = [...graderState.grades.values()].map(grade => ({
+        ...grade,
+        decision: grade.decision ?? (grade.kind === 'image' && grade.reference && discardedMedia.has(grade.reference)
+            ? 'needs_work' : undefined),
+    })).reverse()
+        .sort((a, b) => Number(Boolean(b.decision)) - Number(Boolean(a.decision))).slice(0, 24)
+        .map(({ id, kind, score, critical, decision, rubricVersion, criteria }) => ({
+            id, kind, score, critical, decision, rubricVersion,
+            criteria: criteria.map(item => ({ key: item.key, score: item.score, evidence: item.evidence.slice(0, 200) })),
+        }));
     const overview = {
         coverage: run.coverage,
         editorialWorkflow,
+        graderRubrics: graderState.rubrics,
+        gradeExamples,
         historicalModelAttemptsByTask: modelMetrics.usageByTask,
         previousProcessImprovements: previous?.processImprovements,
         versionsByStatus: counts(posts, post => post.status),
@@ -212,7 +228,8 @@ Cierra tu análisis, revisa las notas provisionales con las relecturas y conserv
 Usa el profileId exacto de cada escritor. Da un cambio accionable de redacción para su próximo borrador. Si no hay evidencia atribuible, propón un experimento explícito para su especialidad en vez de inventar desempeño.
 Evalúa tus propios criterios a partir de las lecciones anteriores y la evidencia actual. Propón hasta tres ajustes a cómo priorizas, verificas o ponderas señales. Cada ajuste debe tener evidencia y una comprobación para una siguiente revisión. Revisa las hipótesis anteriores cuando exista evidencia comparable. Si falta evidencia, deja explícita la incertidumbre. No deduzcas causalidad ni des por aplicados cambios al blog.
 Incluye processImprovements con hasta seis propuestas priorizadas sobre el flujo editorial, en distintas etapas cuando la evidencia lo permita. Para cada propuesta indica etapa o traspaso, prioridad (alta, media o baja), evidencia o hipótesis explícita, cambio concreto y cómo comprobar su resultado. Puedes proponer sumar, quitar o simplificar pasos. Si hubo propuestas anteriores, retómalas solo cuando haya nueva evidencia o una comprobación pendiente relevante. No afirmes que ya se aplicaron.
-Devuelve {"processImprovements":[{"stage":"etapa o traspaso","priority":"alta|media|baja","evidence":"evidencia o hipótesis","action":"cambio concreto","check":"comparación o indicador"}],"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID observable","action":"mejora concreta"}],"meeting":"mensaje breve a los escritores","writers":[{"profileId":"id exacto","feedback":"orientación personalizada"}],"learning":[{"adjustment":"ajuste a mi método","evidence":"evidencia y límites","check":"qué comprobar luego"}]}. Si no hay un ajuste justificado, devuelve learning vacío.`,
+Puedes calibrar hasta dos rúbricas si encuentras una discrepancia recurrente con decisiones humanas registradas. Por cada ajuste indica kind, criterion, delta de +1 o -1, al menos dos gradeIds distintos del mismo tipo y versión vigente con decisión humana, y el motivo. Devuelve graderAdjustments vacío si la evidencia no alcanza. Conserva criterios y verificaciones críticas.
+Devuelve {"graderAdjustments":[{"kind":"topics|article|translation|image","criterion":"clave","delta":1,"gradeIds":["id","id"],"reason":"motivo basado en evidencia"}],"processImprovements":[{"stage":"etapa o traspaso","priority":"alta|media|baja","evidence":"evidencia o hipótesis","action":"cambio concreto","check":"comparación o indicador"}],"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID observable","action":"mejora concreta"}],"meeting":"mensaje breve a los escritores","writers":[{"profileId":"id exacto","feedback":"orientación personalizada"}],"learning":[{"adjustment":"ajuste a mi método","evidence":"evidencia y límites","check":"qué comprobar luego"}]}. Si no hay un ajuste justificado, devuelve learning vacío.`,
     { overview, preliminaryNotes: run.notes, reread }));
 
     const feedback = new Map((Array.isArray(result.writers) ? result.writers : []).map(item => {
@@ -240,8 +257,23 @@ Devuelve {"processImprovements":[{"stage":"etapa o traspaso","priority":"alta|me
         });
     const priority = { alta: 0, media: 1, baja: 2 };
     processImprovements.sort((first, second) => priority[first.priority] - priority[second.priority]);
+    const graderAdjustments: NonNullable<DeskRun['graderAdjustments']> = [];
+    for (const value of (Array.isArray(result.graderAdjustments) ? result.graderAdjustments : [])) {
+        if (graderAdjustments.length >= 2) break;
+        const { kind, criterion, delta, gradeIds, reason } = object(value);
+        if (!isGraderKind(kind) || typeof criterion !== 'string' || !Object.hasOwn(rubricCriteria[kind], criterion) ||
+            (delta !== 1 && delta !== -1) || !Array.isArray(gradeIds) || typeof reason !== 'string' || !reason.trim()) continue;
+        const current = graderState.rubrics[kind];
+        const valid = new Set(gradeExamples.filter(grade => grade.kind === kind && grade.decision &&
+            grade.rubricVersion === current.version && gradeIds.includes(grade.id)).map(grade => grade.id));
+        if (valid.size < 2) continue;
+        const before = current.weights[criterion];
+        const after = before + delta;
+        const saved = changeRubric(kind, current.version, { ...current.weights, [criterion]: after }, editor.name, reason);
+        if (saved) graderAdjustments.push({ kind, criterion, before, after, reason: saved.reason ?? '' });
+    }
     return {
-        ...run, status: 'complete', notes: finalNotes, meeting, learning, processImprovements,
+        ...run, status: 'complete', notes: finalNotes, meeting, learning, processImprovements, graderAdjustments,
         writers: writers.map(writer => ({ profileId: writer.id, name: writer.name, feedback: feedback.get(writer.id)! })),
     };
 }

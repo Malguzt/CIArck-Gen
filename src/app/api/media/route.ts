@@ -2,6 +2,7 @@
 // TODO: 015 — ../../../../docs/technicalDebt/DT-015-contratos-de-rutas.md
 
 import { NextResponse } from 'next/server';
+import { getGraderState } from '@/lib/grader-store';
 import { discardReasons, getImageFeedback, recordImageEvent, type DiscardReason } from '@/lib/image-feedback';
 import { metricPostId } from '@/lib/model-metrics';
 import { withPublicationLock } from '@/lib/publication';
@@ -18,7 +19,11 @@ export async function GET(req: Request) {
     try {
         const media = await wordpressService.getPostMedia(postId);
         const discarded = getImageFeedback().discarded.filter(event => event.postId === postId);
-        return NextResponse.json({ media, discarded });
+        const ids = new Set(media.map(item => String(item.id)));
+        const gradesByMedia = new Map([...getGraderState().grades.values()]
+            .filter(grade => grade.kind === 'image' && grade.reference && ids.has(grade.reference))
+            .map(grade => [grade.reference, grade]));
+        return NextResponse.json({ media, discarded, grades: [...gradesByMedia.values()] });
     } catch (error) {
         return NextResponse.json({ error: 'Failed to fetch media' }, { status: 500 });
     }
