@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GradePanel from '@/components/grade-panel';
 
-const REPORT_KEY = 'ciarck-editorial-headlines-v1';
+const REPORT_KEY = 'ciarck-editorial-headlines-v2';
 
 type Headline = {
     id: string; title: string; score: number; angle: string; reason: string; sources: string[]; context: string;
@@ -24,7 +24,7 @@ function dayLabel(day: string) {
 export default function HeadlineDesk({ editors }: { editors: { id: string; name: string }[] }) {
     const [editorId, setEditorId] = useState(editors[0]?.id ?? '');
     const [focus, setFocus] = useState('');
-    const [report, setReport] = useState<{ headlines: Headline[]; archive: string[]; focus: string; timeZone?: string }>();
+    const [report, setReport] = useState<{ headlines: Headline[]; archive: string[]; focus: string; timeZone?: string; targetDays?: number; calendarAvailable?: boolean }>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [selectedDay, setSelectedDay] = useState<string>();
@@ -63,7 +63,8 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
             });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error);
-            const selection = { headlines: result.headlines, archive: result.archive, focus, timeZone: result.timeZone };
+            const selection = { headlines: result.headlines, archive: result.archive, focus, timeZone: result.timeZone,
+                targetDays: result.targetDays, calendarAvailable: result.calendarAvailable };
             setSelectedDay(undefined);
             setReport(selection);
             try {
@@ -107,6 +108,14 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
                 {!editors.length && <Link href="/profiles" className="ml-3 text-sm text-blue-300">Configurar perfil de editora</Link>}
                 {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
             </form>
+            {report?.calendarAvailable === false && <p role="status" className="text-sm text-amber-200">
+                WordPress no devolvió el calendario. Las fechas sugeridas podrían estar ocupadas.
+            </p>}
+            {report?.targetDays && report.headlines.length < report.targetDays && report.headlines.length > 0 ? (
+                <p role="status" className="text-sm text-neutral-300">
+                    La editora encontró propuestas válidas para {report.headlines.length} de {report.targetDays} días.
+                </p>
+            ) : null}
             {report && (
                 report.headlines.length ? (
                     <div className="space-y-3">
