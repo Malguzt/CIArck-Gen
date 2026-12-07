@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { getWorkflowCost, recordDraft, recordGrade, recordMetric, recordVerification, withModelMetrics } from '@/lib/model-metrics';
+import { headlineId, getWorkflowCost, recordDraft, recordGrade, recordMetric, recordVerification, withModelMetrics } from '@/lib/model-metrics';
 import { getModelCatalog, supportsTask } from '@/lib/model-policy';
 import { openRouterService } from '@/lib/openrouter';
 import { profilesService } from '@/lib/profiles';
@@ -38,6 +38,8 @@ export async function POST(req: Request) {
                         typeof context === 'string' ? context : undefined, true);
                     if (!content) throw new Error('The model returned an empty draft.');
                     const model = recordDraft(workflowId, content);
+                    const headline = headlineId(body.headlineId);
+                    if (headline) recordMetric({ kind: 'headlineDraft', headlineId: headline, workflowId });
                     const report = await openRouterService.validateContent(content);
                     recordVerification(workflowId, content, report);
                     const { grade, suggestions } = await openRouterService.editContent(editor, content, report);

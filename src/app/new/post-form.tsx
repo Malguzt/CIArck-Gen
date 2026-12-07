@@ -77,6 +77,16 @@ const computeContentDiff = (before: string, after: string): DiffLine[] => {
 
 export default function NewPostForm() {
     const searchParams = useSearchParams();
+    const sourceHeadline = searchParams.get('headline');
+    const sourceTopic = searchParams.get('topic');
+    useEffect(() => {
+        if (sourceHeadline && sourceTopic) {
+            void fetch('/api/editorial-events', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ headlineId: sourceHeadline }), keepalive: true,
+            }).catch(() => undefined);
+        }
+    }, [sourceHeadline, sourceTopic]);
     const router = useRouter();
 
     const [topic, setTopic] = useState(searchParams.get('topic') || '');
@@ -209,7 +219,8 @@ export default function NewPostForm() {
             const res = await fetch('/api/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ topic, model: model || undefined, profileId, context, workflowId: id }),
+                body: JSON.stringify({ topic, model: model || undefined, profileId, context, workflowId: id,
+                    headlineId: topic === sourceTopic ? sourceHeadline : undefined }),
             });
 
             if (!res.ok) throw new Error('Generation failed');
@@ -237,7 +248,8 @@ export default function NewPostForm() {
             const response = await fetch('/api/models/compare', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ topic, context, profileId, models: [primaryModel, comparisonModel] }),
+                body: JSON.stringify({ topic, context, profileId, models: [primaryModel, comparisonModel],
+                    headlineId: topic === sourceTopic ? sourceHeadline : undefined }),
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error);

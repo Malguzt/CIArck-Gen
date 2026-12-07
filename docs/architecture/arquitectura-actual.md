@@ -32,3 +32,7 @@ Las vistas solicitan un grader después de generar un lote de ideas, un borrador
 El grader guarda criterios, observaciones críticas y versión de la rúbrica. El usuario puede registrar aceptación o necesidad de cambios y modificar pesos de 1 a 5. La editora puede aplicar hasta dos ajustes incrementales por análisis cuando cita al menos dos evaluaciones de la misma rúbrica vigente con decisiones registradas. Los ajustes afectan evaluaciones futuras y conservan los criterios y las observaciones críticas. Las evaluaciones pueden consumir créditos de OpenRouter.
 
 La selección automática prioriza modelos gratuitos compatibles y después el costo estimado con el catálogo vigente. La tasa que publica OpenRouter puede reflejar descuentos activos. La elección explícita de un modelo tiene prioridad y las comparaciones mantienen su modelo seleccionado. El enrutamiento de proveedores permite recopilación de datos y favorece el precio. El descuento de OpenRouter por registro de entradas y salidas depende de la configuración de la cuenta o del espacio de trabajo.
+
+### Trazabilidad de Trends
+
+El historial registra los lotes de análisis de titulares, los candidatos eliminados por la validación de la app y los titulares recomendados con su posición. Un identificador une la apertura del editor y la generación con el borrador o la publicación cuando existe un workflow vinculado. El escritorio informa titulares únicos por etapa y por posición. Los candidatos que el modelo descarta internamente y las visitas públicas quedan fuera de estos contadores.

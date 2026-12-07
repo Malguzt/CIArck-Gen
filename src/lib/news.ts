@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
+import { contentHash, recordMetric, trendHeadlineId } from './model-metrics';
 import { profilesService } from './profiles';
 import { openRouterService } from './openrouter';
 
@@ -25,10 +26,11 @@ export interface TrendItem {
     editorAnalysis?: {
         relatedTopic: string;
         proposedTitles: TrendHeadline[];
+        filteredCount?: number;
     };
 }
 
-const TRENDS_CACHE_VERSION = 2;
+const TRENDS_CACHE_VERSION = 3;
 const NEWS_API_KEY = process.env.NEWS_API_KEY;
 const GOOGLE_NEWS_BASE_URL = 'https://news.google.com/rss/search';
 
@@ -146,6 +148,18 @@ export class NewsService {
                             t.editorAnalysis = editorAnalysisMap[t.title];
                         }
                     });
+                    const reviewed = finalTrends.filter(trend => trend.editorAnalysis);
+                    if (reviewed.length) {
+                        recordMetric({
+                            kind: 'headlineBatch',
+                            batchId: contentHash(JSON.stringify([new Date().toISOString(), editorAnalysisMap])),
+                            analyzed: reviewed.length,
+                            filtered: reviewed.reduce((total, trend) => total + (trend.editorAnalysis?.filteredCount ?? 0), 0),
+                            headlines: reviewed.flatMap(trend => (trend.editorAnalysis?.proposedTitles ?? []).map((headline, index) => ({
+                                id: trendHeadlineId(trend.link, headline.title), rank: index + 1, score: headline.score, category: trend.category,
+                            }))),
+                        });
+                    }
                 } catch (err) {
                     console.error("Failed to enrich trends with context and analysis", err);
                 }

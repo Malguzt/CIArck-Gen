@@ -215,6 +215,28 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                             )}
                         </section>
                     )}
+                    {report.headlineFlow && (
+                        <section className={panel}>
+                            <h3 className="text-xl font-semibold text-white">Seguimiento de titulares de Trends</h3>
+                            <p className="text-sm text-neutral-400">
+                                {report.headlineFlow.batches} lotes · {report.headlineFlow.analyzed} tendencias analizadas · {report.headlineFlow.filtered} candidatos descartados por el filtro de la app
+                            </p>
+                            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+                                {Object.entries({
+                                    Recomendados: report.headlineFlow.recommended,
+                                    Abiertos: report.headlineFlow.opened,
+                                    Redactados: report.headlineFlow.drafted,
+                                    Guardados: report.headlineFlow.saved,
+                                    Publicados: report.headlineFlow.published,
+                                }).map(([label, count]) => (
+                                    <div key={label} className="rounded-lg bg-neutral-950 p-3">
+                                        <dt className="text-neutral-400">{label}</dt>
+                                        <dd className="text-xl font-semibold text-white">{count}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </section>
+                    )}
                     {!!report.processImprovements?.length && (
                         <section className={panel}>
                             <h3 className="text-xl font-semibold text-white">Mejoras del proceso editorial</h3>

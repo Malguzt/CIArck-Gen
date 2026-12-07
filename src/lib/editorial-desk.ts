@@ -61,6 +61,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     const comments = commentsResult.status === 'fulfilled' ? commentsResult.value.items : [];
     const analyses = await analysisService.getAnalyses(comments.map(comment => comment.id));
     const modelMetrics = getEditorialMetrics();
+    run.headlineFlow = modelMetrics.headlineFlow;
     const catalog = new Map(posts.flatMap(post => post.id ? [[post.id, post] as const] : []));
     const commentCounts = counts(comments, comment => String(comment.post));
     const grades = new Map(modelMetrics.reviewedPosts.map(post => [post.id, post]));
@@ -152,6 +153,8 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     const overview = {
         coverage: run.coverage,
         editorialWorkflow,
+        headlineFlow: run.headlineFlow,
+        previousHeadlineFlow: previous?.headlineFlow,
         graderRubrics: graderState.rubrics,
         gradeExamples,
         historicalModelAttemptsByTask: modelMetrics.usageByTask,
@@ -195,6 +198,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     const plan = object(await openRouterService.thinkAsEditor(editor, `
 Primero identifica hallazgos y anota mejoras sobre línea editorial, blog, sistema e imágenes. Prioriza la línea editorial.
 Revisa el flujo completo de editorialWorkflow y sus traspasos, desde encontrar temas hasta aprender después de publicar. Puedes proponer mejoras fuera de estas etapas, por ejemplo coordinación, costos, instrumentos o criterios de decisión. Usa las métricas por tarea como historial de intentos, no como un embudo ni como tiempos completos del equipo. Si una señal falta, identifica qué medir en vez de atribuirle una causa.
+Para titulares de Trends, distingue opciones únicas recomendadas, aperturas del editor, borradores, guardados y publicaciones confirmadas. Revisa diferencias por posición cuando haya muestra suficiente. El contador filtrado solo cubre candidatos devueltos por el modelo que la aplicación desechó; no mide su lluvia de ideas interna. Una apertura no implica preferencia ni lectura pública y la posición no demuestra causalidad.
 Cuando haya señales visuales, analiza motivos de descarte y modelos con sus tamaños de muestra. Propón pruebas de portada, instrucciones visuales o mejoras de traducción del texto en imágenes.
 Contrasta tráfico, tiempo de interacción y eventos clave de GA4 entre ventanas comparables por URL y versión. Usa los totales del sitio y la portada como contexto general. La portada ya está incluida en el total. Si no hay filas de artículos, cita la falta de cobertura y evita inferir su rendimiento o asignar feedback individual a partir del tráfico general. Una fila ausente significa dato no disponible. Una portada y un resultado de tráfico coincidentes no prueban causalidad. Distingue correlaciones, antigüedad y volumen de muestra de resultados de experimentos.
 Decide si necesitas releer hasta cuatro artículos de la lista, por ejemplo por caída de tráfico, baja nota editorial, retrabajo o comentarios repetidos. Una ausencia de comentarios no demuestra un resultado pobre.

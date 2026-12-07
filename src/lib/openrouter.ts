@@ -569,7 +569,8 @@ Respond in Spanish with a single JSON object: {"date":"YYYY-MM-DD","time":"HH:mm
                     seen.add(key);
                     return true;
                 }).slice(0, 5);
-                analyses[trend.title] = { relatedTopic: item.relatedTopic.trim(), proposedTitles };
+                analyses[trend.title] = { relatedTopic: item.relatedTopic.trim(), proposedTitles,
+                    filteredCount: item.proposedTitles.length - proposedTitles.length };
             }
             return analyses;
         } catch (error) {

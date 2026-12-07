@@ -21,7 +21,11 @@ type Event = Usage |
     { kind: 'publish'; workflowId?: string; postId: number; title: string; published: boolean } |
     { kind: 'translation'; postId: number; sourceId: number } |
     { kind: 'comparison'; workflowIds: [string, string] } |
-    { kind: 'scheduled'; postId: number };
+    { kind: 'scheduled'; postId: number } |
+    { kind: 'headlineBatch'; batchId: string; analyzed: number; filtered: number;
+        headlines: { id: string; rank: number; score: number; category?: string }[] } |
+    { kind: 'headlineOpened'; headlineId: string } |
+    { kind: 'headlineDraft'; headlineId?: string; workflowId: string };
 
 const context = new AsyncLocalStorage<Scope & { model?: string }>();
 const directory = path.join(process.cwd(), 'data');
@@ -38,6 +42,14 @@ export function metricPostId(value: unknown): number | undefined {
 
 export function withModelMetrics<T>(scope: Scope & { model?: string }, fn: () => Promise<T>): Promise<T> {
     return context.run(scope, fn);
+}
+
+export function headlineId(value: unknown): string | undefined {
+    return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
+}
+
+export function trendHeadlineId(link: string, title: string) {
+    return contentHash(JSON.stringify([link, title]));
 }
 
 export function contentHash(content: string): string {
@@ -284,11 +296,50 @@ export function getEditorialMetrics() {
         completionTokens: calls.reduce((total, call) => total + (call.completionTokens ?? 0), 0),
     }));
 
+    const headlineBatches = new Map(events.flatMap(event => event.kind === 'headlineBatch' ? [[event.batchId, event] as const] : []));
+    const headlines = new Map([...headlineBatches.values()].flatMap(batch => batch.headlines.map(item => [item.id, item] as const)));
+    const opened = new Set<string>();
+    const drafted = new Set<string>();
+    const saved = new Set<string>();
+    const published = new Set<string>();
+    const latestHeadlineByWorkflow = new Map<string, string>();
+    for (const event of events) {
+        if (event.kind !== 'headlineOpened' && event.kind !== 'headlineDraft') continue;
+        const headline = event.headlineId;
+        if (event.kind === 'headlineDraft') {
+            latestHeadlineByWorkflow.delete(event.workflowId);
+            if (headline && headlines.has(headline)) {
+                latestHeadlineByWorkflow.set(event.workflowId, headline);
+                drafted.add(headline);
+            }
+        }
+        if (headline && headlines.has(headline)) opened.add(headline);
+    }
+    for (const [workflow, headline] of latestHeadlineByWorkflow) {
+        const postId = workflows.get(workflow);
+        if (!postId) continue;
+        saved.add(headline);
+        if (posts.get(postId)?.published) published.add(headline);
+    }
+    const headlineFlow = headlineBatches.size ? {
+        batches: headlineBatches.size,
+        analyzed: [...headlineBatches.values()].reduce((total, batch) => total + batch.analyzed, 0),
+        filtered: [...headlineBatches.values()].reduce((total, batch) => total + batch.filtered, 0),
+        recommended: headlines.size, opened: opened.size, drafted: drafted.size, saved: saved.size, published: published.size,
+        byRank: Array.from({ length: 5 }, (_, index) => {
+            const rank = index + 1;
+            const items = [...headlines.values()].filter(item => item.rank === rank);
+            return { rank, recommended: items.length, opened: items.filter(item => opened.has(item.id)).length,
+                drafted: items.filter(item => drafted.has(item.id)).length, published: items.filter(item => published.has(item.id)).length };
+        }),
+    } : undefined;
+
     return {
         models,
         recommendations,
         reviewedPosts,
         modelUsage,
+        headlineFlow,
         usageByTask: summarize(allCalls).stages,
         posts: [...postCalls].reverse().map(([id, calls]) => ({
             id, title: posts.get(id)?.title ?? `WordPress #${id}`,

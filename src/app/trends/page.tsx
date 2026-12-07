@@ -1,5 +1,6 @@
 import GradePanel from '@/components/grade-panel';
 import { wordpressService } from '@/lib/wordpress';
+import { trendHeadlineId } from '@/lib/model-metrics';
 import { newsService } from '@/lib/news';
 import { Icons } from '@/components/Icons';
 import Link from 'next/link';
@@ -73,7 +74,7 @@ export default async function TrendsPage() {
                                         )}
                                         <ul className="space-y-2">
                                             {trend.editorAnalysis.proposedTitles.map(({ title, score, reason }, idx) => {
-                                                const newUrl = `/new?topic=${encodeURIComponent(title)}&context=${encodeURIComponent(`Related Topic: ${trend.editorAnalysis!.relatedTopic}. Background: ${trend.context || ''}`)}`;
+                                                const newUrl = `/new?topic=${encodeURIComponent(title)}&headline=${trendHeadlineId(trend.link, title)}&context=${encodeURIComponent(`Related Topic: ${trend.editorAnalysis!.relatedTopic}. Background: ${trend.context || ''}`)}`;
                                                 return (
                                                     <li key={idx} className="flex items-start gap-3 group/title">
                                                         <span className="text-emerald-500/50 mt-0.5 text-xs font-mono">{(idx + 1).toString().padStart(2, '0')}</span>

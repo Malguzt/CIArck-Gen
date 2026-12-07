@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { getEditorialMetrics } from './model-metrics';
 import type { TrafficComparison } from './google-analytics';
 
 export interface DeskNote {
@@ -35,6 +36,7 @@ export interface DeskRun {
     baseline?: { reviewedPosts: number; matchedArticles: number; discardedImages: number; articlesByAuthor: Record<string, number> };
     status: 'gathering' | 'reading' | 'complete' | 'failed';
     coverage?: string[];
+    headlineFlow?: ReturnType<typeof getEditorialMetrics>['headlineFlow'];
     notes: DeskNote[];
     visuals?: { generated: number; discarded: number; reasons: Record<string, number>; byModel?: Record<string, { generated: number; discarded: number }> };
     traffic?: {

@@ -2,7 +2,7 @@
 
 import { learnProfileMemory } from '@/lib/profile-memory';
 import { NextResponse } from 'next/server';
-import { recordDraft, withModelMetrics, workflowId } from '@/lib/model-metrics';
+import { headlineId, recordMetric, recordDraft, withModelMetrics, workflowId } from '@/lib/model-metrics';
 import { writerPrompt } from '@/lib/writer-prompt';
 import { openRouterService } from '@/lib/openrouter';
 import { profilesService } from '@/lib/profiles';
@@ -31,6 +31,8 @@ export async function POST(req: Request) {
         const result = await withModelMetrics({ workflowId: id }, async () => {
             const draft = await openRouterService.generateBlogPost(topic, typeof model === 'string' ? model : undefined, systemPrompt, context);
             recordDraft(id, draft.content);
+            const headline = headlineId(body.headlineId);
+            if (id && draft.content?.trim()) recordMetric({ kind: 'headlineDraft', headlineId: headline, workflowId: id });
             return draft;
         });
 
