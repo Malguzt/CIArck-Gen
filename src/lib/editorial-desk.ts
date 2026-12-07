@@ -221,7 +221,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
         currentBaseline: run.baseline,
     };
 
-    const plan = object(await openRouterService.thinkAsEditor(editor, `
+    const plan = await openRouterService.thinkAsEditor(editor, `
 Primero identifica hallazgos y anota mejoras sobre línea editorial, blog, sistema e imágenes. Prioriza la línea editorial.
 Revisa el flujo completo de editorialWorkflow y sus traspasos, desde encontrar temas hasta aprender después de publicar. Puedes proponer mejoras fuera de estas etapas, por ejemplo coordinación, costos, instrumentos o criterios de decisión. Usa las métricas por tarea como historial de intentos, no como un embudo ni como tiempos completos del equipo. Si una señal falta, identifica qué medir en vez de atribuirle una causa.
 Relaciona los criterios débiles y los hallazgos críticos con las reescrituras de revisionExamples. Distingue las reescrituras iniciadas desde el grader de otras revisiones. Usa los modelos efectivos y los intentos, costos y tiempos registrados. Una diferencia de notas solo es comparable cuando coincide el modelo evaluador y la versión de rúbrica; no equivale a causalidad. Una evaluación posterior ausente queda pendiente.
@@ -230,7 +230,8 @@ Cuando haya señales visuales, analiza motivos de descarte y modelos con sus tam
 Contrasta tráfico, tiempo de interacción y eventos clave de GA4 entre ventanas comparables por URL y versión. Usa los totales del sitio y la portada como contexto general. La portada ya está incluida en el total. Si no hay filas de artículos, cita la falta de cobertura y evita inferir su rendimiento o asignar feedback individual a partir del tráfico general. Una fila ausente significa dato no disponible. Una portada y un resultado de tráfico coincidentes no prueban causalidad. Distingue correlaciones, antigüedad y volumen de muestra de resultados de experimentos.
 Decide si necesitas releer hasta cuatro artículos de la lista, por ejemplo por caída de tráfico, baja nota editorial, retrabajo o comentarios repetidos. Una ausencia de comentarios no demuestra un resultado pobre.
 Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID que lo sustenta","action":"mejora concreta"}],"readings":[{"id":123,"reason":"motivo"}]}. Puedes devolver readings vacío.`,
-    overview));
+    overview, 'editorialDesk', ({ notes: preliminary, readings }) =>
+        notes(preliminary).length > 0 && Array.isArray(readings));
 
     const selected = new Map<number, string>();
     for (const candidate of Array.isArray(plan.readings) ? plan.readings : []) {
@@ -254,24 +255,29 @@ Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo
         };
     }));
 
-    const result = object(await openRouterService.thinkAsEditor(editor, `
+    const readFeedback = (value: unknown) => {
+        const entries = Array.isArray(value) ? value : [];
+        return new Map(entries.map(item => {
+            const { profileId, feedback } = object(item);
+            return [profileId, text(feedback, 1200)];
+        }));
+    };
+    const result = await openRouterService.thinkAsEditor(editor, `
 Cierra tu análisis, revisa las notas provisionales con las relecturas y conserva las mejoras visuales verificables cuando haya evidencia. Si la portada y los resultados de GA4 cambian juntos, propón una prueba en lugar de atribuir causalidad. Celebra un cierre editorial: un mensaje al equipo y una indicación personalizada para cada escritor.
 Usa el profileId exacto de cada escritor. Da un cambio accionable de redacción para su próximo borrador. Si no hay evidencia atribuible, propón un experimento explícito para su especialidad en vez de inventar desempeño.
 Evalúa tus propios criterios a partir de las lecciones anteriores y la evidencia actual. Propón hasta tres ajustes a cómo priorizas, verificas o ponderas señales. Cada ajuste debe tener evidencia y una comprobación para una siguiente revisión. Revisa las hipótesis anteriores cuando exista evidencia comparable. Si falta evidencia, deja explícita la incertidumbre. No deduzcas causalidad ni des por aplicados cambios al blog.
 Incluye processImprovements con hasta seis propuestas priorizadas sobre el flujo editorial, en distintas etapas cuando la evidencia lo permita. Para cada propuesta indica etapa o traspaso, prioridad (alta, media o baja), evidencia o hipótesis explícita, cambio concreto y cómo comprobar su resultado. Puedes proponer sumar, quitar o simplificar pasos. Si hubo propuestas anteriores, retómalas solo cuando haya nueva evidencia o una comprobación pendiente relevante. No afirmes que ya se aplicaron.
 Puedes calibrar hasta dos rúbricas si encuentras una discrepancia recurrente con decisiones humanas registradas. Por cada ajuste indica kind, criterion, delta de +1 o -1, al menos dos gradeIds distintos del mismo tipo y versión vigente con decisión humana, y el motivo. Devuelve graderAdjustments vacío si la evidencia no alcanza. Conserva criterios y verificaciones críticas.
 Devuelve {"graderAdjustments":[{"kind":"topics|article|translation|image","criterion":"clave","delta":1,"gradeIds":["id","id"],"reason":"motivo basado en evidencia"}],"processImprovements":[{"stage":"etapa o traspaso","priority":"alta|media|baja","evidence":"evidencia o hipótesis","action":"cambio concreto","check":"comparación o indicador"}],"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID observable","action":"mejora concreta"}],"meeting":"mensaje breve a los escritores","writers":[{"profileId":"id exacto","feedback":"orientación personalizada"}],"learning":[{"adjustment":"ajuste a mi método","evidence":"evidencia y límites","check":"qué comprobar luego"}]}. Si no hay un ajuste justificado, devuelve learning vacío.`,
-    { overview, preliminaryNotes: run.notes, reread }));
+    { overview, preliminaryNotes: run.notes, reread }, 'editorialDesk', response => {
+        const feedback = readFeedback(response.writers);
+        return Boolean(text(response.meeting, 2500)) && notes(response.notes).length > 0 &&
+            writers.every(writer => Boolean(feedback.get(writer.id)));
+    });
 
-    const feedback = new Map((Array.isArray(result.writers) ? result.writers : []).map(item => {
-        const entry = object(item);
-        return [entry.profileId, text(entry.feedback, 1200)];
-    }));
+    const feedback = readFeedback(result.writers);
     const meeting = text(result.meeting, 2500);
     const finalNotes = notes(result.notes);
-    if (!meeting || !finalNotes.length || writers.some(writer => !feedback.get(writer.id))) {
-        throw new Error('La editora devolvió un informe incompleto. Las notas preliminares quedaron guardadas.');
-    }
     const learning = (Array.isArray(result.learning) ? result.learning : []).slice(0, 3).flatMap(value => {
         const entry = object(value);
         const adjustment = text(entry.adjustment, 450), evidence = text(entry.evidence, 450), check = text(entry.check, 450);

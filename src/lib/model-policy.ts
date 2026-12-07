@@ -29,6 +29,7 @@ const POLICIES = {
 export interface CatalogModel {
     id: string;
     name: string;
+    supported_parameters?: string[];
     architecture: {
         input_modalities: string[];
         output_modalities: string[];
@@ -118,7 +119,9 @@ export async function resolveModels(task: ModelTask, requested?: string, models?
         if (!model || id.endsWith(':nitro')) return Infinity;
         return estimatedModelPrice(model, task);
     };
-    const inexpensive = catalog.filter(model => supportsTask(model, task) && !configured.includes(model.id))
+    const editorial = task === 'editorialDesk' || task === 'headlineDesk';
+    const inexpensive = catalog.filter(model => supportsTask(model, task) && !configured.includes(model.id) &&
+        (!editorial || model.supported_parameters?.includes('response_format')))
         .map(model => ({ id: model.id, price: estimatedModelPrice(model, task) }))
         .filter(model => Number.isFinite(model.price))
         .sort((first, second) => first.price - second.price);
