@@ -11,7 +11,7 @@ const menuItems = [
     { name: 'Images', href: '/images', icon: Icons.Image },
     { name: 'Profiles', href: '/profiles', icon: Icons.Users },
     { name: 'Translations', href: '/translations', icon: Icons.Languages },
-    { name: 'Trends', href: '/trends', icon: Icons.Globe },
+    { name: 'Titulares', href: '/trends', icon: Icons.Globe },
     { name: 'Settings', href: '/settings', icon: Icons.Settings },
 ];
 

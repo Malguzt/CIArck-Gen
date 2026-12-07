@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BlogPost, ValidationReport } from './types';
 
-export type ModelTask = 'writing' | 'grading' | 'imageGrading' | 'editorialDesk' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
+export type ModelTask = 'writing' | 'headlineDesk' | 'grading' | 'imageGrading' | 'editorialDesk' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
     'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
 
@@ -22,7 +22,7 @@ type Event = Usage |
     { kind: 'translation'; postId: number; sourceId: number } |
     { kind: 'comparison'; workflowIds: [string, string] } |
     { kind: 'scheduled'; postId: number } |
-    { kind: 'headlineBatch'; batchId: string; analyzed: number; filtered: number;
+    { kind: 'headlineBatch'; batchId: string; analyzed: number; filtered: number; source?: 'editorial';
         headlines: { id: string; rank: number; score: number; category?: string }[] } |
     { kind: 'headlineOpened'; headlineId: string } |
     { kind: 'headlineDraft'; headlineId?: string; workflowId: string };
@@ -323,6 +323,7 @@ export function getEditorialMetrics() {
     }
     const headlineFlow = headlineBatches.size ? {
         batches: headlineBatches.size,
+        editorialBatches: [...headlineBatches.values()].filter(batch => batch.source === 'editorial').length,
         analyzed: [...headlineBatches.values()].reduce((total, batch) => total + batch.analyzed, 0),
         filtered: [...headlineBatches.values()].reduce((total, batch) => total + batch.filtered, 0),
         recommended: headlines.size, opened: opened.size, drafted: drafted.size, saved: saved.size, published: published.size,

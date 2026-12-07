@@ -217,9 +217,9 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                     )}
                     {report.headlineFlow && (
                         <section className={panel}>
-                            <h3 className="text-xl font-semibold text-white">Seguimiento de titulares de Trends</h3>
+                            <h3 className="text-xl font-semibold text-white">Seguimiento de titulares</h3>
                             <p className="text-sm text-neutral-400">
-                                {report.headlineFlow.batches} lotes · {report.headlineFlow.analyzed} tendencias analizadas · {report.headlineFlow.filtered} candidatos descartados por el filtro de la app
+                                {report.headlineFlow.batches} lotes · {report.headlineFlow.editorialBatches ?? 0} selecciones de la editora · {report.headlineFlow.analyzed} tendencias analizadas · {report.headlineFlow.filtered} candidatos descartados por el filtro de la app
                             </p>
                             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
                                 {Object.entries({

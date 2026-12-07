@@ -1,30 +1,26 @@
-import GradePanel from '@/components/grade-panel';
-import { wordpressService } from '@/lib/wordpress';
+import HeadlineDesk from './headline-desk';
+import { profilesService } from '@/lib/profiles';
 import { trendHeadlineId } from '@/lib/model-metrics';
 import { newsService } from '@/lib/news';
 import { Icons } from '@/components/Icons';
 import Link from 'next/link';
 
 export default async function TrendsPage() {
-    const [trends, posts] = await Promise.all([newsService.getTrends(), wordpressService.getPosts()]);
-    const topics = trends.slice(0, 20).map(trend => ({
-        topic: trend.title, angle: trend.editorAnalysis?.relatedTopic, titles: trend.editorAnalysis?.proposedTitles,
-    }));
+    const [trends, profiles] = await Promise.all([newsService.getTrends(), profilesService.getProfiles()]);
+    const editors = profiles.filter(profile => /editor/i.test(profile.role)).map(({ id, name }) => ({ id, name }));
 
     return (
         <div className="space-y-8">
             <header>
-                <h2 className="text-3xl font-bold">Trending Topics</h2>
-                <p className="text-neutral-400 mt-2">Global news focus: travel, remote work, insurance, technology, migration law, destinations, tourism events, and digital nomads.</p>
+                <h2 className="text-3xl font-bold">Titulares</h2>
+                <p className="text-neutral-400 mt-2">Ideas de la editora a partir de las señales que considere más útiles para el blog.</p>
             </header>
 
-            {topics.length > 0 && <GradePanel input={{
-                kind: 'topics', artifact: JSON.stringify(topics),
-                source: posts.filter(post => post.status === 'publish').slice(0, 30).map(post => post.title).join('\n'),
-                brief: 'Selecciona oportunidades para un blog de viajes y trabajo remoto. Compara propuestas entre sí.',
-                reference: 'Tópicos de Trends',
-            }} />}
-            <div className="flex flex-col gap-4">
+            <HeadlineDesk editors={editors} />
+
+            <details className="space-y-4">
+                <summary className="cursor-pointer font-semibold text-neutral-200">Consultar noticias y tendencias</summary>
+                <div className="flex flex-col gap-4">
                 {trends.map((trend, i) => (
                     <div key={i} className="p-6 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-col space-y-4 group min-w-0">
                         <div className="flex justify-between items-start gap-4">
@@ -104,7 +100,8 @@ export default async function TrendsPage() {
                 {trends.length === 0 && (
                     <p className="text-neutral-500">No trends available. Check your internet connection or try again later.</p>
                 )}
-            </div>
+                </div>
+            </details>
         </div>
     );
 }

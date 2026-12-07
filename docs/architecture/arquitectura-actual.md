@@ -36,3 +36,5 @@ La selección automática prioriza modelos gratuitos compatibles y después el c
 ### Trazabilidad de Trends
 
 El historial registra los lotes de análisis de titulares, los candidatos eliminados por la validación de la app y los titulares recomendados con su posición. Un identificador une la apertura del editor y la generación con el borrador o la publicación cuando existe un workflow vinculado. El escritorio informa titulares únicos por etapa y por posición. Los candidatos que el modelo descarta internamente y las visitas públicas quedan fuera de estos contadores.
+
+La sección **Titulares** combina noticias, archivo, calendario, comentarios aprobados y el último informe del escritorio para que la editora seleccione las señales pertinentes a un enfoque opcional. La generación se inicia por solicitud del usuario. Cada propuesta identifica sus señales y puede convertirse en un borrador con el mismo seguimiento que los titulares derivados de noticias.

@@ -509,3 +509,13 @@
 {"kind":"call","postId":3947,"task":"grading","requestedModel":"stealth/tinsel-alpha","model":"stealth/tinsel-alpha","durationMs":22559,"ok":true,"promptTokens":7094,"completionTokens":451,"cost":0,"timestamp":"2026-12-07T02:05:07.644Z"}
 {"kind":"call","postId":3947,"task":"grading","requestedModel":"stealth/tinsel-alpha","model":"stealth/tinsel-alpha","durationMs":27465,"ok":true,"promptTokens":6795,"completionTokens":384,"cost":0,"timestamp":"2026-12-07T02:05:12.570Z"}
 {"kind":"call","postId":3947,"task":"grading","requestedModel":"stealth/tinsel-alpha","model":"stealth/tinsel-alpha","durationMs":27668,"ok":true,"promptTokens":6881,"completionTokens":417,"cost":0,"timestamp":"2026-12-07T02:05:12.762Z"}
+{"kind":"translation","postId":3949,"sourceId":3947,"timestamp":"2026-12-07T02:05:57.442Z"}
+{"kind":"translation","postId":3951,"sourceId":3947,"timestamp":"2026-12-07T02:06:02.763Z"}
+{"kind":"translation","postId":3953,"sourceId":3947,"timestamp":"2026-12-07T02:06:10.765Z"}
+{"kind":"call","postId":3947,"task":"imagePrompt","requestedModel":"stealth/tinsel-alpha","model":"stealth/tinsel-alpha","durationMs":4151,"ok":true,"promptTokens":469,"completionTokens":105,"cost":0,"timestamp":"2026-12-07T02:06:33.701Z"}
+{"kind":"call","postId":3947,"task":"image","requestedModel":"google/gemini-2.5-flash-image","model":"google/gemini-2.5-flash-image","durationMs":10245,"ok":true,"promptTokens":88,"completionTokens":1290,"cost":0.038339136,"timestamp":"2026-12-07T02:06:47.336Z"}
+{"kind":"call","postId":3947,"task":"imageGrading","requestedModel":"stealth/tinsel-alpha","durationMs":9461,"ok":false,"error":"OpenRouter returned an error for stealth/tinsel-alpha (HTTP 400).","cost":0,"timestamp":"2026-12-07T02:07:00.939Z"}
+{"kind":"call","postId":3947,"task":"imageGrading","requestedModel":"particle-ai/particle-1:free","durationMs":9177,"ok":false,"error":"OpenRouter returned an error for particle-ai/particle-1:free (HTTP 429).","cost":0,"timestamp":"2026-12-07T02:07:10.116Z"}
+{"kind":"call","postId":3947,"task":"imageGrading","requestedModel":"scaledown/summarize","durationMs":131,"ok":false,"error":"OpenRouter returned an error for scaledown/summarize (HTTP 400).","cost":0,"timestamp":"2026-12-07T02:07:10.247Z"}
+{"kind":"call","postId":3947,"task":"imageGrading","requestedModel":"scaledown/extract","durationMs":164,"ok":false,"error":"OpenRouter returned an error for scaledown/extract (HTTP 400).","cost":0,"timestamp":"2026-12-07T02:07:10.411Z"}
+{"kind":"call","postId":3947,"task":"imageGrading","requestedModel":"openai/gpt-4o-mini","model":"openai/gpt-4o-mini","durationMs":9944,"ok":true,"promptTokens":25924,"completionTokens":320,"cost":0.004039794,"timestamp":"2026-12-07T02:07:20.355Z"}

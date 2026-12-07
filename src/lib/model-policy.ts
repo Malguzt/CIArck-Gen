@@ -5,6 +5,7 @@ import type { ModelTask } from './model-metrics';
 const POLICIES = {
     grading: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     imageGrading: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
+    headlineDesk: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     writing: ['openai/gpt-3.5-turbo', 'openrouter/auto', 'openai/gpt-4o-mini'],
     memoryCondensation: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     editorialDesk: ['openai/gpt-4o', 'openai/gpt-4o-mini'],

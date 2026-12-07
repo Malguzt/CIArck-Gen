@@ -40,7 +40,7 @@ export default async function Home() {
               <div className="p-3 rounded-full bg-purple-500/20 text-purple-400 group-hover:bg-purple-500 group-hover:text-white transition-colors mb-3">
                 <Icons.Globe />
               </div>
-              <span className="font-medium text-neutral-300 group-hover:text-white">View Trends</span>
+              <span className="font-medium text-neutral-300 group-hover:text-white">Titulares</span>
             </Link>
             <Link
               href="/profiles"
