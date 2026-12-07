@@ -6,8 +6,11 @@ import { profilesService } from '@/lib/profiles';
 import { logsService } from '@/lib/logs';
 
 export async function POST(req: Request) {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+        return NextResponse.json({ error: 'Invalid post body' }, { status: 400 });
+    }
     try {
-        const body = await req.json();
         const { title, content, status, postId, authorId, profileId } = body;
 
         if (!title || !content) {
@@ -59,20 +62,19 @@ export async function POST(req: Request) {
             title: title,
             status: 'success',
             description: `Successfully ${result?.status === 'publish' ? 'published' : result?.status === 'future' ? 'updated scheduled' : 'saved draft'} ${postId ? 'existing post' : 'new post'} in WordPress.`
-        });
+        }).catch(logError => console.error('Could not log the saved WordPress post:', logError));
 
         return NextResponse.json(result);
     } catch (error: any) {
         console.error('Publishing Error:', error);
 
         // Log the error
-        const body = await req.json().catch(() => ({ title: 'Unknown' }));
         await logsService.addLog({
             action: 'PUBLISH',
             title: body.title || 'Unknown Title',
             status: 'error',
             description: `Failed to publish: ${error.message}`
-        });
+        }).catch(logError => console.error('Could not log publishing failure:', logError));
 
         return NextResponse.json({ error: error.message || 'Failed to publish post' }, { status: 500 });
     }

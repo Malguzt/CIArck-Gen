@@ -49,13 +49,25 @@ async function analyticsToken() {
 }
 
 function routeKey(url: URL) {
-    const path = url.pathname.replace(/\/+$/, '') || '/';
+    const path = url.pathname.replace(/%[0-9a-f]{2}/gi, match => match.toUpperCase()).replace(/\/+$/, '') || '/';
     const identity = new URLSearchParams();
     for (const key of ['lang', 'p', 'page_id']) {
         const value = url.searchParams.get(key);
         if (value) identity.set(key, value);
     }
     return url.hostname.toLowerCase() + path + (identity.size ? `?${identity}` : '');
+}
+
+function sumTraffic(first: ArticleTraffic, second: ArticleTraffic): ArticleTraffic {
+    return {
+        views: first.views + second.views,
+        engagementSeconds: first.engagementSeconds + second.engagementSeconds,
+        keyEvents: first.keyEvents + second.keyEvents,
+    };
+}
+
+function addTraffic(existing: ArticleTraffic | undefined, traffic: ArticleTraffic): ArticleTraffic {
+    return existing ? sumTraffic(existing, traffic) : traffic;
 }
 
 async function getPeriod(property: string, token: string, hosts: string[], startDate: string, endDate: string) {
@@ -87,11 +99,7 @@ async function getPeriod(property: string, token: string, hosts: string[], start
             const [views, engagementSeconds, keyEvents] = row.metricValues.map(item => Number(item.value));
             if (![views, engagementSeconds, keyEvents].every(Number.isFinite)) continue;
             const key = routeKey(new URL(`https://${host}${page}`));
-            const totals = metricsByRoute.get(key) ?? { views: 0, engagementSeconds: 0, keyEvents: 0 };
-            totals.views += views;
-            totals.engagementSeconds += engagementSeconds;
-            totals.keyEvents += keyEvents;
-            metricsByRoute.set(key, totals);
+            metricsByRoute.set(key, addTraffic(metricsByRoute.get(key), { views, engagementSeconds, keyEvents }));
         }
         rowCount = data.rowCount ?? rows.length;
         offset += rows.length;
@@ -100,16 +108,28 @@ async function getPeriod(property: string, token: string, hosts: string[], start
     return metricsByRoute;
 }
 
-export async function getArticleAnalytics(posts: BlogPost[]) {
+export async function getArticleAnalytics(posts: BlogPost[], siteUrl = process.env.WORDPRESS_URL) {
     const articles = new Map<number, TrafficComparison>();
+    const site: TrafficComparison = {};
+    const homepage: TrafficComparison = {};
     const property = process.env.GA4_PROPERTY_ID?.trim();
     if (!property || !(process.env.GA4_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-        return { status: 'unconfigured' as const, articles };
+        return { status: 'unconfigured' as const, articles, site, homepage, eligibleArticles: 0 };
     }
     if (!/^\d+$/.test(property)) throw new Error('GA4_PROPERTY_ID must be numeric.');
 
     const routes = new Map<string, number | null>();
     const hosts = new Set<string>();
+    const eligible = new Set<number>();
+    let siteHome: URL | undefined;
+    if (siteUrl) {
+        const url = new URL(siteUrl);
+        if (['http:', 'https:'].includes(url.protocol)) {
+            url.search = '';
+            siteHome = url;
+            hosts.add(url.hostname.toLowerCase());
+        }
+    }
     const linkRoute = (key: string, id: number) => {
         routes.set(key, routes.has(key) && routes.get(key) !== id ? null : id);
     };
@@ -118,6 +138,7 @@ export async function getArticleAnalytics(posts: BlogPost[]) {
         let url: URL;
         try { url = new URL(post.link); } catch { continue; }
         if (!url || !['http:', 'https:'].includes(url.protocol)) continue;
+        eligible.add(post.id);
         hosts.add(url.hostname.toLowerCase());
         linkRoute(routeKey(url), post.id);
         if (post.lang && !url.searchParams.has('lang')) {
@@ -133,18 +154,20 @@ export async function getArticleAnalytics(posts: BlogPost[]) {
         ]);
         for (const [period, rows] of [['current', current], ['previous', previous]] as const) {
             for (const [route, value] of rows) {
+                if (siteHome && route.startsWith(`${siteHome.hostname.toLowerCase()}/`)) {
+                    site[period] = addTraffic(site[period], value);
+                    const homepageRoute = routeKey(siteHome);
+                    if (route === homepageRoute || (route.startsWith(`${homepageRoute}?lang=`) && !route.includes('&'))) {
+                        homepage[period] = addTraffic(homepage[period], value);
+                    }
+                }
                 const id = routes.get(route);
                 if (!id) continue;
                 const article = articles.get(id) ?? {};
-                const totals = article[period] ?? { views: 0, engagementSeconds: 0, keyEvents: 0 };
-                article[period] = {
-                    views: totals.views + value.views,
-                    engagementSeconds: totals.engagementSeconds + value.engagementSeconds,
-                    keyEvents: totals.keyEvents + value.keyEvents,
-                };
+                article[period] = addTraffic(article[period], value);
                 articles.set(id, article);
             }
         }
     }
-    return { status: 'ready' as const, articles };
+    return { status: 'ready' as const, articles, site, homepage, eligibleArticles: eligible.size };
 }

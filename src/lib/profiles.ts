@@ -50,6 +50,15 @@ export class ProfilesService {
         return profile;
     }
 
+    async linkWordPressAuthor(id: string, authorId: number): Promise<Profile | undefined> {
+        const profiles = this.readProfiles();
+        const profile = profiles.find(candidate => candidate.id === id);
+        if (!profile || (profile.wordpressAuthorId && profile.wordpressAuthorId !== authorId)) return;
+        profile.wordpressAuthorId = authorId;
+        fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2));
+        return profile;
+    }
+
     async addMemories(id: string, memories: string[]): Promise<void> {
         const profiles = this.readProfiles();
         const profile = profiles.find(candidate => candidate.id === id);

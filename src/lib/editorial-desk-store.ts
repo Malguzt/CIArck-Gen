@@ -24,7 +24,13 @@ export interface DeskRun {
     coverage?: string[];
     notes: DeskNote[];
     visuals?: { generated: number; discarded: number; reasons: Record<string, number>; byModel?: Record<string, { generated: number; discarded: number }> };
-    traffic?: { matched: number; articles: (TrafficComparison & { id: number; title: string })[] };
+    traffic?: {
+        matched: number;
+        eligibleArticles?: number;
+        site?: TrafficComparison;
+        homepage?: TrafficComparison;
+        articles: (TrafficComparison & { id: number; title: string })[];
+    };
     readings?: { id: number; title: string; reason: string }[];
     meeting?: string;
     writers?: WriterFeedback[];

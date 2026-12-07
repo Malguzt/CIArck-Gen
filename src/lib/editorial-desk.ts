@@ -76,6 +76,9 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     if (analytics?.status === 'ready') {
         run.traffic = {
             matched: traffic.length,
+            eligibleArticles: analytics.eligibleArticles,
+            site: analytics.site,
+            homepage: analytics.homepage,
             articles: trafficSample.map(item => ({ ...item, title: digest(catalog.get(item.id)?.title ?? '', 200) })),
         };
     }
@@ -87,7 +90,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
             'No se pudieron consultar los comentarios de WordPress.',
         `${modelMetrics.modelUsage.length} modelos registrados · ${modelMetrics.reviewedPosts.length} borradores con evaluación asociada`,
         analytics?.status === 'ready' ?
-            `GA4 · ${traffic.length} versiones con datos por URL · últimos 28 días completos frente a los 28 anteriores` :
+            `GA4 · ${traffic.length} de ${analytics.eligibleArticles} versiones con datos por URL · últimos 28 días completos frente a los 28 anteriores` :
             analytics?.status === 'unconfigured' ? 'GA4 no está configurado. Sin datos de tráfico.' :
                 'No se pudo consultar GA4. Revisa la propiedad y los permisos de la cuenta de servicio.',
         `${images.generated} imágenes generadas registradas · ${images.discarded.length} descartes activos`,
@@ -123,7 +126,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
         visualMetrics: { ...run.visuals,
             recentDiscards: images.discarded.slice(-35).reverse(),
         },
-        analytics: { coverage: run.traffic?.matched ?? 0, comparison: run.traffic?.articles },
+        analytics: run.traffic,
         modelUsage: modelMetrics.modelUsage,
         modelQuality: modelMetrics.models,
         articles: candidates.map(id => {
@@ -148,7 +151,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     const plan = object(await openRouterService.thinkAsEditor(editor, `
 Primero identifica hallazgos y anota mejoras sobre línea editorial, blog, sistema e imágenes. Prioriza la línea editorial.
 Cuando haya señales visuales, analiza motivos de descarte y modelos con sus tamaños de muestra. Propón pruebas de portada, instrucciones visuales o mejoras de traducción del texto en imágenes.
-Contrasta tráfico, tiempo de interacción y eventos clave de GA4 entre ventanas comparables por URL y versión. Una fila ausente significa dato no disponible. Una portada y un resultado de tráfico coincidentes no prueban causalidad. Distingue correlaciones, antigüedad y volumen de muestra de resultados de experimentos.
+Contrasta tráfico, tiempo de interacción y eventos clave de GA4 entre ventanas comparables por URL y versión. Usa los totales del sitio y la portada como contexto general. La portada ya está incluida en el total. Si no hay filas de artículos, cita la falta de cobertura y evita inferir su rendimiento o asignar feedback individual a partir del tráfico general. Una fila ausente significa dato no disponible. Una portada y un resultado de tráfico coincidentes no prueban causalidad. Distingue correlaciones, antigüedad y volumen de muestra de resultados de experimentos.
 Decide si necesitas releer hasta cuatro artículos de la lista, por ejemplo por caída de tráfico, baja nota editorial, retrabajo o comentarios repetidos. Una ausencia de comentarios no demuestra un resultado pobre.
 Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID que lo sustenta","action":"mejora concreta"}],"readings":[{"id":123,"reason":"motivo"}]}. Puedes devolver readings vacío.`,
     overview));

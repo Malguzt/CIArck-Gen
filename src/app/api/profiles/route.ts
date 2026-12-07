@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { metricPostId } from '@/lib/model-metrics';
+import { wordpressService } from '@/lib/wordpress';
 import { profilesService } from '@/lib/profiles';
 import { Profile } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -70,6 +72,29 @@ export async function PUT(req: Request) {
     } catch (error) {
         console.error('Failed to update profile:', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+}
+
+export async function PATCH(req: Request) {
+    const body = await req.json().catch(() => null);
+    const authorId = metricPostId(body?.wordpressAuthorId);
+    if (typeof body?.id !== 'string' || !authorId) {
+        return NextResponse.json({ error: 'Selecciona un perfil y un autor de WordPress.' }, { status: 400 });
+    }
+
+    try {
+        const authors = await wordpressService.getAuthors();
+        if (!authors.some(author => author.id === authorId)) {
+            return NextResponse.json({ error: 'Ese usuario no está disponible como autor en WordPress.' }, { status: 400 });
+        }
+        const profile = await profilesService.linkWordPressAuthor(body.id, authorId);
+        if (!profile) {
+            return NextResponse.json({ error: 'El perfil ya tiene otro autor vinculado o ya no existe. Revisa su configuración en Profiles.' }, { status: 409 });
+        }
+        return NextResponse.json(profile);
+    } catch (error) {
+        console.error('Failed to link WordPress author:', error);
+        return NextResponse.json({ error: 'No se pudo vincular al autor de WordPress.' }, { status: 502 });
     }
 }
 

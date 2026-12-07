@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import type { TrafficComparison } from '@/lib/google-analytics';
 import type { DeskNote, DeskRun } from '@/lib/editorial-desk-store';
 
 type Writer = { id: string; name: string; wordpressAuthorId?: number };
@@ -20,6 +21,17 @@ const visualReasons: Record<string, string> = {
 
 const field = 'min-w-0 rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white';
 const panel = 'space-y-4 rounded-2xl border border-neutral-800 bg-neutral-900 p-6';
+
+function TrafficRow({ label, current, previous }: TrafficComparison & { label: string }) {
+    return (
+        <tr className="border-t border-neutral-800">
+            <td className="p-2">{label}</td>
+            <td className="p-2 whitespace-nowrap">{current?.views ?? '—'} / {previous?.views ?? '—'}</td>
+            <td className="p-2 whitespace-nowrap">{current ? (current.engagementSeconds / 60).toFixed(1) : '—'} / {previous ? (previous.engagementSeconds / 60).toFixed(1) : '—'}</td>
+            <td className="p-2 whitespace-nowrap">{current?.keyEvents ?? '—'} / {previous?.keyEvents ?? '—'}</td>
+        </tr>
+    );
+}
 
 export default function EditorialDesk({ editors, writers, initialRuns }: {
     editors: Writer[]; writers: Writer[]; initialRuns: DeskRun[];
@@ -169,9 +181,14 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                             {report.traffic && (
                                 <>
                                     <p className="text-sm text-neutral-400">
-                                        GA4 · {report.traffic.matched} versiones con datos. Últimos 28 días completos frente a los 28 anteriores.
+                                        GA4 · {report.traffic.matched}{report.traffic.eligibleArticles !== undefined ? ` de ${report.traffic.eligibleArticles}` : ''} versiones con datos.
+                                        Últimos 28 días completos frente a los 28 anteriores.
                                     </p>
-                                    {!!report.traffic.articles.length && (
+                                    {report.traffic.matched === 0 && (
+                                        <p className="text-sm text-neutral-400">GA4 todavía no devolvió métricas para las URLs de los artículos.</p>
+                                    )}
+                                    {(report.traffic.articles.length > 0 || report.traffic.site?.current || report.traffic.site?.previous ||
+                                        report.traffic.homepage?.current || report.traffic.homepage?.previous) && (
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-left text-sm text-neutral-300">
                                                 <thead>
@@ -179,13 +196,12 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                                                         <th className="p-2">Interacción (min)</th><th className="p-2">Eventos clave</th></tr>
                                                 </thead>
                                                 <tbody>
+                                                    {(report.traffic.site?.current || report.traffic.site?.previous) &&
+                                                        <TrafficRow label="Total del sitio" {...report.traffic.site} />}
+                                                    {(report.traffic.homepage?.current || report.traffic.homepage?.previous) &&
+                                                        <TrafficRow label="Portada (incluida en el total)" {...report.traffic.homepage} />}
                                                     {report.traffic.articles.map(article => (
-                                                        <tr key={article.id} className="border-t border-neutral-800">
-                                                            <td className="p-2">#{article.id} · {article.title}</td>
-                                                            <td className="p-2 whitespace-nowrap">{article.current?.views ?? '—'} / {article.previous?.views ?? '—'}</td>
-                                                            <td className="p-2 whitespace-nowrap">{article.current ? (article.current.engagementSeconds / 60).toFixed(1) : '—'} / {article.previous ? (article.previous.engagementSeconds / 60).toFixed(1) : '—'}</td>
-                                                            <td className="p-2 whitespace-nowrap">{article.current?.keyEvents ?? '—'} / {article.previous?.keyEvents ?? '—'}</td>
-                                                        </tr>
+                                                        <TrafficRow key={article.id} label={`#${article.id} · ${article.title}`} {...article} />
                                                     ))}
                                                 </tbody>
                                             </table>

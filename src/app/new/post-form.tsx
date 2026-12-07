@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';
+import WordPressAuthorField from '@/components/wordpress-author-field';
 import { Icons } from '@/components/Icons';
 import { BlogPost, ModelComparison, ModelComparisonResult, Profile, ScoredSuggestion, ValidationReport } from '@/lib/types';
 
@@ -82,6 +83,8 @@ export default function NewPostForm() {
     const [model, setModel] = useState('');
     const [profileId, setProfileId] = useState('');
     const [creditedProfileId, setCreditedProfileId] = useState<string>();
+    const [pendingWordPressAuthor, setPendingWordPressAuthor] = useState<{ profileId: string; id: number }>();
+    const [isLinkingAuthor, setIsLinkingAuthor] = useState(false);
     const [profiles, setProfiles] = useState<Profile[]>([]);
     const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string }[]>([]);
     const [preferredIds, setPreferredIds] = useState<string[]>([]);
@@ -360,8 +363,33 @@ export default function NewPostForm() {
         }
     };
 
+    const creditedWriter = mode === 'new' ? profiles.find(profile => profile.id === creditedProfileId) : undefined;
+    const needsAuthorLink = Boolean(creditedWriter && !creditedWriter.wordpressAuthorId);
+
+    const handleLinkAuthor = async () => {
+        if (!creditedWriter || pendingWordPressAuthor?.profileId !== creditedWriter.id) return;
+        setIsLinkingAuthor(true);
+        setError('');
+        try {
+            const response = await fetch('/api/profiles', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: creditedWriter.id, wordpressAuthorId: pendingWordPressAuthor.id }),
+            });
+            const profile = await response.json();
+            if (!response.ok) throw new Error(profile.error || 'No se pudo vincular al autor.');
+            setProfiles(previous => previous.map(item => item.id === profile.id ? profile : item));
+            setPendingWordPressAuthor(undefined);
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'No se pudo vincular al autor.');
+        } finally {
+            setIsLinkingAuthor(false);
+        }
+    };
+
     const handlePublish = async (status: 'publish' | 'draft', openSchedule = false) => {
-        if (!generatedContent) return;
+        if (!generatedContent || needsAuthorLink || isLinkingAuthor) return;
+        setError('');
         setIsPublishing(true);
         try {
             const res = await fetch('/api/publish', {
@@ -675,7 +703,7 @@ export default function NewPostForm() {
                     </button>
                 )}
 
-                {error && (
+                {error && !generatedContent && (
                     <div className="p-4 bg-red-500/10 border border-red-500/20 text-red-500 rounded-lg text-sm">
                         {error}
                     </div>
@@ -862,6 +890,26 @@ export default function NewPostForm() {
                     )}
 
                     <div className="flex justify-between items-center">
+                        {needsAuthorLink && creditedWriter && (
+                            <div className="my-4 space-y-3 rounded-xl border border-amber-500/40 bg-neutral-900 p-4">
+                                <p className="text-sm text-amber-100">
+                                    Vincula a {creditedWriter.name} con un autor de WordPress para guardar este borrador.
+                                </p>
+                                <WordPressAuthorField
+                                    key={creditedWriter.id}
+                                    value={pendingWordPressAuthor?.profileId === creditedWriter.id ? pendingWordPressAuthor.id : undefined}
+                                    onChange={id => setPendingWordPressAuthor(id ? { profileId: creditedWriter.id, id } : undefined)}
+                                />
+                                <button type="button" onClick={() => void handleLinkAuthor()}
+                                    disabled={isLinkingAuthor || pendingWordPressAuthor?.profileId !== creditedWriter.id}
+                                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50">
+                                    {isLinkingAuthor ? 'Vinculando…' : 'Vincular autor'}
+                                </button>
+                            </div>
+                        )}
+                        {error && (
+                            <p role="alert" className="my-3 text-sm text-red-300">{error}</p>
+                        )}
                         <div className="space-x-4 flex">
                             <button
                                 onClick={handleValidateSources}
@@ -892,7 +940,7 @@ export default function NewPostForm() {
                         <div className="space-x-4 flex">
                             <button
                                 onClick={() => handlePublish('draft')}
-                                disabled={isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}
+                                disabled={needsAuthorLink || isLinkingAuthor || isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}
                                 className="px-6 py-3 rounded-xl bg-neutral-800 text-white font-medium hover:bg-neutral-700 transition-colors"
                             >
                                 {mode === 'existing' ? 'Update Draft' : 'Save as Draft'}
@@ -900,7 +948,7 @@ export default function NewPostForm() {
                             {mode === 'new' && (
                                 <button
                                     onClick={() => handlePublish('draft', true)}
-                                    disabled={isPublishing || isValidating || isEditing || isRevising}
+                                    disabled={needsAuthorLink || isLinkingAuthor || isPublishing || isValidating || isEditing || isRevising}
                                     className="rounded-xl border border-blue-500/50 px-4 py-3 text-sm font-semibold text-blue-300 hover:bg-blue-500/10 disabled:opacity-50"
                                 >
                                     Save draft &amp; set date
@@ -908,7 +956,7 @@ export default function NewPostForm() {
                             )}
                             <button
                                 onClick={() => handlePublish('publish')}
-                                disabled={isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}
+                                disabled={needsAuthorLink || isLinkingAuthor || isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}
                                 className="px-6 py-3 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-500 transition-colors"
                             >
                                 {isPublishing ? 'Publishing...' : mode === 'existing' ? 'Update & Publish' : 'Publish Post'}
