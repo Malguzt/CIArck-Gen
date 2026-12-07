@@ -47,7 +47,6 @@ function detectLanguageLocal(title: string, content: string): string {
 
 interface PreviewData {
     originalPost: BlogPost;
-    existingTranslations: Record<string, number>;
     targetLang: string;
     translatedTitle: string;
     translatedContent: string;
@@ -60,7 +59,8 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
     const [selectedProfileId, setSelectedProfileId] = useState<string>('');
     const [translatingId, setTranslatingId] = useState<string | null>(null); // "postId-langCode"
     const [error, setError] = useState<string | null>(null);
-    const [previewData, setPreviewData] = useState<PreviewData | null>(null);
+    const [previews, setPreviews] = useState<PreviewData[]>([]);
+    const previewData = previews[0];
     const [isSaving, setIsSaving] = useState(false);
     const [publicationPost, setPublicationPost] = useState<BlogPost>();
 
@@ -142,58 +142,51 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
         }
     };
 
-    const handleGenerateTranslation = async (originalPost: BlogPost, existingTranslations: Record<string, number>, targetLang: string) => {
-        setTranslatingId(`${originalPost.id}-${targetLang}`);
+    const handleGenerateTranslations = async (originalPost: BlogPost, targetLanguages: string[]) => {
+        setTranslatingId(`${originalPost.id}-${targetLanguages.length === 1 ? targetLanguages[0] : 'all'}`);
         setError(null);
-
         try {
-            const response = await fetch('/api/translate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'generate',
-                    originalPostId: originalPost.id,
-                    title: originalPost.title,
-                    content: originalPost.content,
-                    targetLanguage: targetLang,
-                    model: 'openai/gpt-4o'
-                })
+            const results = await Promise.allSettled(targetLanguages.map(async (targetLang): Promise<PreviewData> => {
+                const response = await fetch('/api/translate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'generate',
+                        originalPostId: originalPost.id,
+                        title: originalPost.title,
+                        content: originalPost.content,
+                        targetLanguage: targetLang,
+                    }),
+                });
+                const data = await response.json();
+                if (!response.ok || typeof data.translated?.title !== 'string' || typeof data.translated?.content !== 'string') {
+                    throw new Error(data.error || 'Failed to generate translation');
+                }
+                return {
+                    originalPost, targetLang,
+                    translatedTitle: data.translated.title,
+                    translatedContent: data.translated.content,
+                    featuredMedia: originalPost.featured_media,
+                };
+            }));
+
+            const successful: PreviewData[] = [];
+            const failures: string[] = [];
+            results.forEach((result, index) => {
+                if (result.status === 'fulfilled') successful.push(result.value);
+                else failures.push(`${targetLanguages[index].toUpperCase()}: ${result.reason instanceof Error ? result.reason.message : 'Failed to generate translation'}`);
             });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.error || 'Failed to generate translation');
-            }
-
-            // Open the preview modal
-            setPreviewData({
-                originalPost,
-                existingTranslations,
-                targetLang,
-                translatedTitle: data.translated.title,
-                translatedContent: data.translated.content,
-                featuredMedia: originalPost.featured_media,
-            });
-
-            // Try to find matching profile by authorId
-            const matchingProfile = profiles.find(p => p.wordpressAuthorId === originalPost.authorId);
-            if (matchingProfile) {
-                setSelectedProfileId(matchingProfile.id);
-            } else if (profiles.length > 0) {
-                setSelectedProfileId(profiles[0].id);
-            }
-
-        } catch (err: unknown) {
-            console.error(err);
-            if (err instanceof Error) {
-                setError(err.message);
-            } else {
-                setError('An unknown error occurred');
-            }
+            setSelectedProfileId(profiles.find(profile => profile.wordpressAuthorId && profile.wordpressAuthorId === originalPost.authorId)?.id ?? '');
+            setPreviews(successful);
+            if (failures.length) setError(failures.join(' · '));
         } finally {
             setTranslatingId(null);
         }
+    };
+
+    const advancePreview = () => setPreviews(previous => previous.slice(1));
+    const updatePreview = (changes: Partial<Pick<PreviewData, 'translatedTitle' | 'translatedContent'>>) => {
+        setPreviews(([current, ...pending]) => current ? [{ ...current, ...changes }, ...pending] : []);
     };
 
     const handleSaveTranslation = async () => {
@@ -203,11 +196,6 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
         setError(null);
 
         try {
-            const currentTranslations = { ...previewData.existingTranslations };
-            if (previewData.originalPost.lang && !currentTranslations[previewData.originalPost.lang]) {
-                currentTranslations[previewData.originalPost.lang] = previewData.originalPost.id!;
-            }
-
             const response = await fetch('/api/translate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -228,27 +216,16 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                 throw new Error(data.error || 'Failed to save translated post');
             }
 
-            // Successfully translated. Update UI
-            setPosts(prev => {
+            setPosts(previous => {
                 const newPost = data.post as BlogPost;
-                const updatedPosts = [...prev, newPost];
-
-                // Update original post's translation map
-                const originalIndex = updatedPosts.findIndex(p => p.id === previewData.originalPost.id);
-                if (originalIndex !== -1) {
-                    updatedPosts[originalIndex] = {
-                        ...updatedPosts[originalIndex],
-                        translations: {
-                            ...updatedPosts[originalIndex].translations,
-                            ...currentTranslations,
-                            [previewData.targetLang]: newPost.id!
-                        }
-                    };
-                }
-                return updatedPosts;
+                const translations = newPost.translations ?? {};
+                const ids = new Set([...Object.values(translations), previewData.originalPost.id]);
+                const updated = previous.filter(post => post.id !== newPost.id).map(post =>
+                    ids.has(post.id) ? { ...post, translations: { ...post.translations, ...translations, [previewData.targetLang]: newPost.id! } } : post
+                );
+                return [...updated, newPost];
             });
-
-            setPreviewData(null);
+            advancePreview();
             const status = data.post.status;
             const message = status === 'future' ? 'scheduled with the original' :
                 status === 'publish' ? 'published with the original date' : 'saved as a draft';
@@ -305,23 +282,32 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                             className="mt-2 text-xs font-medium text-blue-300 hover:underline">
                                             {post.status === 'future' ? `Scheduled · ${post.date?.slice(0, 10) ?? ''}` : 'Publication date'}
                                         </button>
+                                        {SUPPORTED_LANGUAGES.some(language => language.code !== post.lang && !langs[language.code]) && (
+                                            <button type="button"
+                                                disabled={!!translatingId || !!previewData}
+                                                onClick={() => void handleGenerateTranslations(post, SUPPORTED_LANGUAGES
+                                                    .filter(language => language.code !== post.lang && !langs[language.code]).map(language => language.code))}
+                                                className="ml-3 mt-2 text-xs font-semibold text-blue-300 hover:underline disabled:opacity-50">
+                                                {translatingId === `${post.id}-all` ? 'Translating…' : 'Generate missing translations'}
+                                            </button>
+                                        )}
                                     </div>
                                 </td>
                                 
                                 {SUPPORTED_LANGUAGES.map(lang => {
-                                    const isTranslated = !!langs[lang.code];
+                                    const isTranslated = lang.code === post.lang || !!langs[lang.code];
                                     const isTranslating = translatingId === `${post.id}-${lang.code}`;
 
                                     return (
                                         <td key={lang.code} className="p-4 text-center">
                                             {isTranslated ? (
-                                                <div className="inline-flex items-center justify-center p-2 rounded-lg bg-green-500/10 text-green-400" title={`ID: ${langs[lang.code]}`}>
+                                                <div className="inline-flex items-center justify-center p-2 rounded-lg bg-green-500/10 text-green-400" title={`ID: ${langs[lang.code] ?? post.id}`}>
                                                     <Icons.Check className="w-5 h-5" />
                                                 </div>
                                             ) : (
                                                 <button
-                                                    onClick={() => handleGenerateTranslation(post, langs, lang.code)}
-                                                    disabled={isTranslating}
+                                                    onClick={() => void handleGenerateTranslations(post, [lang.code])}
+                                                    disabled={!!translatingId || !!previewData}
                                                     className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
                                                         isTranslating 
                                                             ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed' 
@@ -416,7 +402,7 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                             <div className="flex-1">
                                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
                                     <Icons.Languages className="w-5 h-5 text-blue-400" />
-                                    Translation Preview
+                                    Translation Preview {previews.length > 1 && `· ${previews.length} pending review`}
                                 </h3>
                                 <p className="text-sm text-neutral-400 mt-0.5">
                                     Review and edit the AI-generated translation for <span className="uppercase text-white font-bold">{previewData.targetLang}</span>.
@@ -439,13 +425,16 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                             </div>
 
                             <button 
-                                onClick={() => setPreviewData(null)}
+                                onClick={advancePreview}
+                                disabled={isSaving}
+                                aria-label={previews.length > 1 ? 'Skip current translation' : 'Close preview'}
                                 className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 transition-colors"
                             >
                                 <Icons.X className="w-5 h-5" />
                             </button>
                         </div>
 
+                        {error && <p role="alert" className="px-4 py-2 text-sm text-red-300">{error}</p>}
                         {/* Split View */}
                         <div className="flex-1 overflow-hidden flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-neutral-800 bg-neutral-950">
                             
@@ -479,7 +468,8 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                         <input 
                                             type="text"
                                             value={previewData.translatedTitle}
-                                            onChange={(e) => setPreviewData(prev => prev ? { ...prev, translatedTitle: e.target.value } : null)}
+                                            disabled={isSaving}
+                                            onChange={(e) => updatePreview({ translatedTitle: e.target.value })}
                                             className="w-full text-xl font-bold text-white bg-neutral-900/80 p-4 rounded-xl border border-blue-500/30 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
                                         />
                                     </div>
@@ -487,7 +477,8 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                         <h4 className="text-xs font-semibold text-blue-400/70 uppercase tracking-wider mb-2">Translated HTML Content</h4>
                                         <textarea 
                                             value={previewData.translatedContent}
-                                            onChange={(e) => setPreviewData(prev => prev ? { ...prev, translatedContent: e.target.value } : null)}
+                                            disabled={isSaving}
+                                            onChange={(e) => updatePreview({ translatedContent: e.target.value })}
                                             className="flex-1 w-full text-neutral-300 font-mono text-sm bg-neutral-900/80 p-4 rounded-xl border border-blue-500/30 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all resize-none"
                                         />
                                     </div>
@@ -499,11 +490,11 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                         {/* Footer Actions */}
                         <div className="p-4 border-t border-neutral-800 bg-neutral-900/50 flex items-center justify-end gap-3">
                             <button 
-                                onClick={() => setPreviewData(null)}
+                                onClick={advancePreview}
                                 disabled={isSaving}
                                 className="px-5 py-2.5 text-sm font-medium text-neutral-400 hover:text-white bg-neutral-800 hover:bg-neutral-700 rounded-xl transition-colors disabled:opacity-50"
                             >
-                                Discard
+                                {previews.length > 1 ? 'Skip this translation' : 'Discard'}
                             </button>
                             <button 
                                 onClick={handleSaveTranslation}
@@ -518,7 +509,7 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                 ) : (
                                     <>
                                         <Icons.Check className="w-4 h-4" />
-                                        Approve & Save Draft
+                                        Approve & Save
                                     </>
                                 )}
                             </button>
