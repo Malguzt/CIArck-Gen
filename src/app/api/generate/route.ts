@@ -1,5 +1,6 @@
 // TODO: 015 — ../../../../docs/technicalDebt/DT-015-contratos-de-rutas.md
 
+import { learnProfileMemory } from '@/lib/profile-memory';
 import { NextResponse } from 'next/server';
 import { recordDraft, withModelMetrics, workflowId } from '@/lib/model-metrics';
 import { writerPrompt } from '@/lib/writer-prompt';
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
 
         // Memory Management: Save any requested new memories
         if (profileObj && result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {
-            await profilesService.addMemories(profileObj.id, result.newMemories);
+            await learnProfileMemory(profileObj.id, result.newMemories);
         }
 
         return NextResponse.json(result);

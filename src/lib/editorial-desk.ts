@@ -43,7 +43,8 @@ function notes(value: unknown): DeskNote[] {
 }
 
 export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: Profile[]): Promise<DeskRun> {
-    const previous = getDeskRuns().find(item => item.status === 'complete');
+    const previous = getDeskRuns().find(item => item.status === 'complete' &&
+        (item.editorId ? item.editorId === editor.id : item.editorName === editor.name));
     const [postResult, commentsResult] = await Promise.allSettled([
         wordpressService.getEditorialPosts(),
         wordpressService.getEditorialComments(),
@@ -117,6 +118,13 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
         profileId: writer.id, name: writer.name, role: writer.role, style: writer.style, authorId: writer.wordpressAuthorId,
     }));
 
+    run.baseline = {
+        reviewedPosts: modelMetrics.reviewedPosts.length,
+        matchedArticles: traffic.length,
+        discardedImages: images.discarded.length,
+        articlesByAuthor: counts(originals, post => String(post.authorId ?? 'desconocido')),
+    };
+
     const overview = {
         coverage: run.coverage,
         versionsByStatus: counts(posts, post => post.status),
@@ -150,6 +158,9 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
         }),
         writers: currentWriters,
         previousNotes: previous?.notes,
+        methodToReassess: previous?.learning,
+        previousBaseline: previous?.baseline,
+        currentBaseline: run.baseline,
     };
 
     const plan = object(await openRouterService.thinkAsEditor(editor, `
@@ -185,7 +196,8 @@ Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo
     const result = object(await openRouterService.thinkAsEditor(editor, `
 Cierra tu análisis, revisa las notas provisionales con las relecturas y conserva las mejoras visuales verificables cuando haya evidencia. Si la portada y los resultados de GA4 cambian juntos, propón una prueba en lugar de atribuir causalidad. Celebra un cierre editorial: un mensaje al equipo y una indicación personalizada para cada escritor.
 Usa el profileId exacto de cada escritor. Da un cambio accionable de redacción para su próximo borrador. Si no hay evidencia atribuible, propón un experimento explícito para su especialidad en vez de inventar desempeño.
-Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID observable","action":"mejora concreta"}],"meeting":"mensaje breve a los escritores","writers":[{"profileId":"id exacto","feedback":"orientación personalizada"}]}.`,
+Evalúa tus propios criterios a partir de las lecciones anteriores y la evidencia actual. Propón hasta tres ajustes a cómo priorizas, verificas o ponderas señales. Cada ajuste debe tener evidencia y una comprobación para una siguiente revisión. Revisa las hipótesis anteriores cuando exista evidencia comparable. Si falta evidencia, deja explícita la incertidumbre. No deduzcas causalidad ni des por aplicados cambios al blog.
+Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo","evidence":"dato o ID observable","action":"mejora concreta"}],"meeting":"mensaje breve a los escritores","writers":[{"profileId":"id exacto","feedback":"orientación personalizada"}],"learning":[{"adjustment":"ajuste a mi método","evidence":"evidencia y límites","check":"qué comprobar luego"}]}. Si no hay un ajuste justificado, devuelve learning vacío.`,
     { overview, preliminaryNotes: run.notes, reread }));
 
     const feedback = new Map((Array.isArray(result.writers) ? result.writers : []).map(item => {
@@ -197,8 +209,13 @@ Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo
     if (!meeting || !finalNotes.length || writers.some(writer => !feedback.get(writer.id))) {
         throw new Error('La editora devolvió un informe incompleto. Las notas preliminares quedaron guardadas.');
     }
+    const learning = (Array.isArray(result.learning) ? result.learning : []).slice(0, 3).flatMap(value => {
+        const entry = object(value);
+        const adjustment = text(entry.adjustment, 450), evidence = text(entry.evidence, 450), check = text(entry.check, 450);
+        return adjustment && evidence && check ? [{ adjustment, evidence, check }] : [];
+    });
     return {
-        ...run, status: 'complete', notes: finalNotes, meeting,
+        ...run, status: 'complete', notes: finalNotes, meeting, learning,
         writers: writers.map(writer => ({ profileId: writer.id, name: writer.name, feedback: feedback.get(writer.id)! })),
     };
 }

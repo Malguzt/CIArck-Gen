@@ -22,6 +22,9 @@ export interface DeskRun {
     id: string;
     startedAt: string;
     editorName: string;
+    editorId?: string;
+    learning?: { adjustment: string; evidence: string; check: string }[];
+    baseline?: { reviewedPosts: number; matchedArticles: number; discardedImages: number; articlesByAuthor: Record<string, number> };
     status: 'gathering' | 'reading' | 'complete' | 'failed';
     coverage?: string[];
     notes: DeskNote[];

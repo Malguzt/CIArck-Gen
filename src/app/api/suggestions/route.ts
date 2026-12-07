@@ -1,3 +1,4 @@
+import { learnProfileMemory } from '@/lib/profile-memory';
 import { NextResponse } from 'next/server';
 import { profilesService } from '@/lib/profiles';
 import { newsService } from '@/lib/news';
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
 
                     // Memory Management: Save any requested new memories
                     if (result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {
-                        await profilesService.addMemories(profile.id, result.newMemories);
+                        await learnProfileMemory(profile.id, result.newMemories);
                     }
                 }
             })

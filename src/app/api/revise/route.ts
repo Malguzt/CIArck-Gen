@@ -1,3 +1,4 @@
+import { learnProfileMemory } from '@/lib/profile-memory';
 import { NextResponse } from 'next/server';
 import { metricPostId, withModelMetrics, postWorkflowId } from '@/lib/model-metrics';
 import { openRouterService } from '@/lib/openrouter';
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
 
         // Memory Management: Save any requested new memories for the Writer
         if (result.newMemories && Array.isArray(result.newMemories) && result.newMemories.length > 0) {
-            await profilesService.addMemories(profileObj.id, result.newMemories);
+            await learnProfileMemory(profileObj.id, result.newMemories);
         }
 
         return NextResponse.json({ revisedContent: result.revisedContent });

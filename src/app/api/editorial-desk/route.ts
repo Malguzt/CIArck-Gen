@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { runEditorialDesk } from '@/lib/editorial-desk';
 import { getDeskRuns, saveDeskRun, type DeskRun } from '@/lib/editorial-desk-store';
+import { learnProfileMemory } from '@/lib/profile-memory';
 import { profilesService } from '@/lib/profiles';
 
 let activeRun: string | undefined;
@@ -23,13 +24,15 @@ export async function POST(req: Request) {
     if (activeRun) return NextResponse.json({ error: 'Ya hay un análisis en curso.' }, { status: 409 });
 
     const run: DeskRun = {
-        id: randomUUID(), editorName: editor.name, startedAt: new Date().toISOString(), status: 'gathering', notes: [],
+        id: randomUUID(), editorId: editor.id, editorName: editor.name, startedAt: new Date().toISOString(), status: 'gathering', notes: [],
     };
     activeRun = run.id;
     try {
         saveDeskRun(run);
         const complete = await runEditorialDesk(run, editor, writers);
         saveDeskRun(complete);
+        await learnProfileMemory(editor.id, (complete.learning ?? []).map(lesson =>
+            `Método editorial: ${lesson.adjustment} Evidencia: ${lesson.evidence} Próxima comprobación: ${lesson.check}`), true);
         return NextResponse.json({ run: complete });
     } catch (error) {
         console.error('Editorial desk analysis failed:', error);

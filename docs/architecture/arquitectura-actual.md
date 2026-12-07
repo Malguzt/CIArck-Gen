@@ -16,3 +16,9 @@ CIArck-Gen es una aplicación Next.js con App Router y un plugin de WordPress. L
 | Archivos bajo `data/` | Perfiles, actividad, caché, evaluaciones e informes locales de la editora |
 
 La programación escribe la misma fecha UTC en las versiones vinculadas. WordPress ejecuta la publicación programada. El escritorio se inicia manualmente, reúne evidencia, guarda notas intermedias y deja feedback por perfil. El mapa de pendientes está en el [registro de deuda técnica](../technicalDebt/index.md).
+
+## Aprendizaje por perfil
+
+Las nuevas memorias se incorporan al perfil antes de intentar su condensación con OpenRouter. El resultado debe referenciar todas las entradas una sola vez. Las entradas únicas conservan su texto, y una condensación incompleta o un cambio concurrente deja el contenido guardado disponible para la próxima ejecución.
+
+Después de un análisis completo, la editora registra ajustes a su método con evidencia y una comprobación para más adelante. El escritorio vuelve a presentar esos ajustes y los indicadores de referencia en el siguiente análisis del mismo perfil. Los ajustes orientan la evaluación editorial. La configuración del modelo sigue en la política de OpenRouter.

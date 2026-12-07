@@ -61,12 +61,25 @@ export class ProfilesService {
         return profile;
     }
 
-    async addMemories(id: string, memories: string[]): Promise<void> {
+    async addMemories(id: string, memories: string[]): Promise<string[] | undefined> {
         const profiles = this.readProfiles();
         const profile = profiles.find(candidate => candidate.id === id);
         if (!profile) return;
-        profile.memories = [...new Set([...(profile.memories ?? []), ...memories])];
+        const existing = profile.memories ?? [];
+        const combined = [...new Set([...existing, ...memories])];
+        if (combined.length <= existing.length) return;
+        profile.memories = combined;
         fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2));
+        return combined;
+    }
+
+    async replaceMemories(id: string, snapshot: string[], condensed: string[]): Promise<boolean> {
+        const profiles = this.readProfiles();
+        const profile = profiles.find(candidate => candidate.id === id);
+        if (!profile || JSON.stringify(profile.memories) !== JSON.stringify(snapshot)) return false;
+        profile.memories = condensed;
+        fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2));
+        return true;
     }
 
     async deleteProfile(id: string): Promise<void> {

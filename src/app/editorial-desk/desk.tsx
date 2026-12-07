@@ -213,6 +213,18 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                             )}
                         </section>
                     )}
+                    {!!report.learning?.length && (
+                        <section className={panel}>
+                            <h3 className="text-xl font-semibold text-white">Ajustes al método de la editora</h3>
+                            {report.learning.map((lesson, index) => (
+                                <article key={index} className="space-y-1 rounded-lg bg-neutral-950 p-4 text-sm">
+                                    <p className="font-semibold text-white">{lesson.adjustment}</p>
+                                    <p className="text-neutral-300">Evidencia y límites · {lesson.evidence}</p>
+                                    <p className="text-neutral-300">Próxima comprobación · {lesson.check}</p>
+                                </article>
+                            ))}
+                        </section>
+                    )}
                     {report.meeting && (
                         <section className={panel}>
                             <h3 className="text-xl font-semibold text-white">Reunión con los escritores</h3>
