@@ -1,6 +1,7 @@
 export const rubricCriteria = {
     topics: { relevance: 'Relevancia para la audiencia', novelty: 'Novedad frente a títulos publicados', promise: 'Claridad y promesa verificable' },
     article: { brief: 'Cumplimiento del brief', clarity: 'Claridad y estructura', usefulness: 'Utilidad y voz editorial', evidence: 'Afirmaciones que requieren verificación' },
+    publishedGroup: { promise: 'Claridad de la promesa', value: 'Valor editorial', evidence: 'Solidez de la evidencia', coherence: 'Coherencia entre idiomas' },
     translation: { fidelity: 'Fidelidad al original', completeness: 'Integridad de cifras, nombres y contenido', fluency: 'Fluidez en el idioma de destino' },
     image: { brief: 'Fidelidad visual al encargo', composition: 'Composición y legibilidad como portada', text: 'Exactitud del texto visible e idioma', artifacts: 'Artefactos y coherencia visual' },
 };
@@ -41,6 +42,7 @@ export interface GradeInput {
     brief?: string;
     source?: string;
     comparison?: boolean;
+    singlePublishedVersion?: boolean;
     reference?: string;
     imageUrl?: string;
     dimensions?: { width: number; height: number };

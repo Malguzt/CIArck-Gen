@@ -46,3 +46,5 @@ next-env.d.ts
 !tsconfig.json
 !next.config.ts
 wordpress-plugins/ciarck-multilang.zip
+
+/data/published-rewrites.jsonl

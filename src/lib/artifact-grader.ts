@@ -41,7 +41,8 @@ export async function gradeArtifact(input: GradeInput): Promise<ArtifactGrade> {
 }
 
 async function evaluate(input: GradeInput, id: string, rubric: ReturnType<typeof getGraderState>['rubrics'][GradeInput['kind']]) {
-    const criteria = rubricCriteria[input.kind];
+    const criteria: Record<string, string> = { ...rubricCriteria[input.kind] };
+    if (input.kind === 'publishedGroup' && input.singlePublishedVersion) delete criteria.coherence;
     const checks = checksFor(input);
     const scope: { workflowId?: string; postId?: number; revisionId?: string; model?: string } = {
         workflowId: input.workflowId, postId: input.postId, revisionId: input.revisionId,
@@ -73,7 +74,7 @@ Devuelve JSON {"transcription":"texto visible si aplica","criteria":[{"key":"cla
         }
         return { key, score: criterion.score, evidence: criterion.evidence.slice(0, 700), adjustment: criterion.adjustment.slice(0, 700) };
     });
-    const weight = Object.values(rubric.weights).reduce((sum, value) => sum + value, 0);
+    const weight = graded.reduce((sum, item) => sum + rubric.weights[item.key], 0);
     const score = graded.reduce((sum, item) => sum + item.score * rubric.weights[item.key], 0) / weight;
     const critical = Array.isArray(raw?.critical) ? raw.critical.filter((value): value is string =>
         typeof value === 'string' && Boolean(value.trim())).slice(0, 8).map(value => value.slice(0, 500)) : [];

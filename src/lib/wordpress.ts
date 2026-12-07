@@ -99,6 +99,13 @@ export class WordPressService {
         return this.requestPost(`posts/${postId}`, { author: authorId });
     }
 
+    async getPublishedVersions(): Promise<BlogPost[]> {
+        const { items } = await this.getCollection<Parameters<WordPressService['mapPost']>[0]>(
+            'posts?status=publish&_fields=id,title,content,status,date,author,lang,translations,link',
+        );
+        return items.map(post => this.mapPost(post));
+    }
+
     async getEditorialPosts(): Promise<BlogPost[]> {
         const { items } = await this.getCollection<Parameters<WordPressService['mapPost']>[0]>(
             'posts?status=publish,draft,future,pending&_fields=id,title,status,date,date_gmt,author,lang,translations,link,featured_media',

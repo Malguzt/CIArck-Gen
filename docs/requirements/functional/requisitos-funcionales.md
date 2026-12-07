@@ -14,3 +14,5 @@ description: "Capacidades editoriales observadas en la aplicación."
 | RF-04 | Generar imágenes, asignar portadas por versión y registrar descartes reversibles. |
 | RF-05 | Iniciar manualmente un análisis editorial, releer artículos seleccionados y guardar notas y feedback por escritor. |
 | RF-06 | Consultar costos y resultados de modelos y, cuando esté configurado GA4, mostrar tráfico general y por artículo con cobertura explícita. |
+| RF-07 | Evaluar lotes de artículos publicados con una rúbrica general independiente y notas por idioma, conservando resultados vigentes y reintentando los pendientes. |
+| RF-08 | Crear encargos por versión publicada con escritor y editora asignados, obtener feedback al abrirlos y generar propuestas locales a pedido. |

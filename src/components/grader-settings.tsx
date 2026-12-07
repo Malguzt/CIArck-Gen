@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { rubricCriteria, type GraderKind, type Rubric } from '@/lib/grader-types';
 
 const names: Record<GraderKind, string> = {
-    topics: 'Tópicos y títulos', article: 'Artículos', translation: 'Traducciones', image: 'Imágenes',
+    topics: 'Tópicos y títulos', article: 'Artículos', publishedGroup: 'Artículos publicados · conjunto', translation: 'Traducciones', image: 'Imágenes',
 };
 
 export default function GraderSettings({ refreshKey }: { refreshKey?: string }) {

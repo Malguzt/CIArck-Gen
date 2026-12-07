@@ -38,3 +38,9 @@ La selección automática prioriza modelos gratuitos compatibles y después el c
 El historial registra los lotes de análisis de titulares, los candidatos eliminados por la validación de la app y los titulares recomendados con su posición. Un identificador une la apertura del editor y la generación con el borrador o la publicación cuando existe un workflow vinculado. El escritorio informa titulares únicos por etapa y por posición. Los candidatos que el modelo descarta internamente y las visitas públicas quedan fuera de estos contadores.
 
 La sección **Titulares** combina noticias, archivo, calendario, comentarios aprobados y el último informe del escritorio para que la editora seleccione las señales pertinentes a un enfoque opcional. La generación se inicia por solicitud del usuario. Cada propuesta identifica sus señales y puede convertirse en un borrador con el mismo seguimiento que los titulares derivados de noticias.
+
+## Calidad de artículos publicados
+
+El catálogo agrupa versiones publicadas por los vínculos de WordPress. La evaluación manual por lotes reutiliza el grader por versión y aplica una rúbrica independiente al conjunto. Las huellas incluyen título, contenido e idioma, el conjunto de versiones para la nota general y la referencia original cuando se conoce por el registro de traducciones. Se conserva la última calificación anterior cuando cambia la huella o la versión de la rúbrica.
+
+Los encargos se registran en `data/published-rewrites.jsonl`. La primera apertura solicita feedback nuevo. Generar la reescritura es una acción separada y guarda una propuesta privada junto a la copia del texto publicado que sirvió de base. Cada acción de generación comprueba que las evaluaciones sigan vigentes. El escritorio editorial recibe los grados y los eventos de revisión a través de sus fuentes habituales.

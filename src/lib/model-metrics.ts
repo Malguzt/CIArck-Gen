@@ -160,6 +160,10 @@ function summarize(calls: Usage[]) {
     };
 }
 
+export function recordedTranslationSources(): Map<number, number> {
+    return new Map(readMetrics().flatMap(event => event.kind === 'translation' ? [[event.postId, event.sourceId]] : []));
+}
+
 export function getRevisionHistory() {
     const events = readMetrics();
     const preceding = new Map<string, string>();

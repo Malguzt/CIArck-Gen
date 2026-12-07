@@ -10,7 +10,7 @@ export function GET() {
 
 export async function POST(req: Request) {
     const body = await req.json().catch(() => null);
-    if (!isGraderKind(body?.kind) || typeof body.artifact !== 'string' || !body.artifact.trim()) {
+    if (!isGraderKind(body?.kind) || body.kind === 'publishedGroup' || typeof body.artifact !== 'string' || !body.artifact.trim()) {
         return NextResponse.json({ error: 'Resultado de evaluación inválido.' }, { status: 400 });
     }
     try {

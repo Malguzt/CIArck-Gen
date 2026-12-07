@@ -11,6 +11,8 @@ x-ciarck-debt-status: "open"
 
 Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
 
+Los encargos registran lotes y transiciones por anexado en un archivo JSONL. La exclusión de generaciones simultáneas de un encargo opera dentro del proceso. Queda pendiente coordinar instancias y unificar las garantías de persistencia.
+
 ## Deuda observada
 
 Los repositorios locales usan JSON o JSONL y tienen estrategias distintas para escritura, lectura y recuperación ante errores.
@@ -30,3 +32,4 @@ Introducir contratos de repositorio según el caso de uso. Para datos locales, u
 - [src/lib/analysis.ts](../../src/lib/analysis.ts)
 - [src/lib/editorial-desk-store.ts](../../src/lib/editorial-desk-store.ts)
 - [src/lib/image-feedback.ts](../../src/lib/image-feedback.ts)
+- [src/lib/published-store.ts](../../src/lib/published-store.ts)

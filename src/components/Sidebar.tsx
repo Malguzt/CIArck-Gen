@@ -7,6 +7,7 @@ import { Icons } from './Icons';
 const menuItems = [
     { name: 'Dashboard', href: '/', icon: Icons.Dashboard },
     { name: 'El escritorio de la editora', href: '/editorial-desk', icon: Icons.Users },
+    { name: 'Artículos publicados', href: '/published', icon: Icons.Pencil },
     { name: 'New Post', href: '/new', icon: Icons.Pencil },
     { name: 'Images', href: '/images', icon: Icons.Image },
     { name: 'Profiles', href: '/profiles', icon: Icons.Users },
