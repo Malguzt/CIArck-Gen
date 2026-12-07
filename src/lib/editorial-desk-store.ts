@@ -23,6 +23,13 @@ export interface DeskRun {
     startedAt: string;
     editorName: string;
     editorId?: string;
+    processImprovements?: {
+        stage: string;
+        priority: 'alta' | 'media' | 'baja';
+        evidence: string;
+        action: string;
+        check: string;
+    }[];
     learning?: { adjustment: string; evidence: string; check: string }[];
     baseline?: { reviewedPosts: number; matchedArticles: number; discardedImages: number; articlesByAuthor: Record<string, number> };
     status: 'gathering' | 'reading' | 'complete' | 'failed';

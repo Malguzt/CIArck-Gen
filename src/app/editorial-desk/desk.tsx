@@ -213,6 +213,21 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                             )}
                         </section>
                     )}
+                    {!!report.processImprovements?.length && (
+                        <section className={panel}>
+                            <h3 className="text-xl font-semibold text-white">Mejoras del proceso editorial</h3>
+                            <ol className="space-y-3">
+                                {report.processImprovements.map((proposal, index) => (
+                                    <li key={index} className="space-y-1 rounded-lg bg-neutral-950 p-4 text-sm">
+                                        <p className="text-blue-200">{proposal.stage} · Prioridad {proposal.priority}</p>
+                                        <p className="font-semibold text-white">{proposal.action}</p>
+                                        <p className="text-neutral-300">Evidencia e hipótesis · {proposal.evidence}</p>
+                                        <p className="text-neutral-300">Cómo comprobarlo · {proposal.check}</p>
+                                    </li>
+                                ))}
+                            </ol>
+                        </section>
+                    )}
                     {!!report.learning?.length && (
                         <section className={panel}>
                             <h3 className="text-xl font-semibold text-white">Ajustes al método de la editora</h3>

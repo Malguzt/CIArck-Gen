@@ -289,6 +289,7 @@ export function getEditorialMetrics() {
         recommendations,
         reviewedPosts,
         modelUsage,
+        usageByTask: summarize(allCalls).stages,
         posts: [...postCalls].reverse().map(([id, calls]) => ({
             id, title: posts.get(id)?.title ?? `WordPress #${id}`,
             published: posts.get(id)?.published, ...summarize(calls),
