@@ -67,16 +67,22 @@ export default async function TrendsPage() {
                                         {trend.editorAnalysis.relatedTopic}
                                     </p>
                                     <div>
-                                        <span className="text-xs text-emerald-400/80 font-bold uppercase tracking-wider mb-2 block">Proposed Post Angles</span>
+                                        <span className="text-xs text-emerald-400/80 font-bold uppercase tracking-wider mb-2 block">Titulares recomendados por la editora</span>
+                                        {trend.editorAnalysis.proposedTitles.length === 0 && (
+                                            <p className="mt-2 text-sm text-neutral-400">La editora no recomendó ningún titular para esta tendencia.</p>
+                                        )}
                                         <ul className="space-y-2">
-                                            {trend.editorAnalysis.proposedTitles.map((title, idx) => {
+                                            {trend.editorAnalysis.proposedTitles.map(({ title, score, reason }, idx) => {
                                                 const newUrl = `/new?topic=${encodeURIComponent(title)}&context=${encodeURIComponent(`Related Topic: ${trend.editorAnalysis!.relatedTopic}. Background: ${trend.context || ''}`)}`;
                                                 return (
                                                     <li key={idx} className="flex items-start gap-3 group/title">
                                                         <span className="text-emerald-500/50 mt-0.5 text-xs font-mono">{(idx + 1).toString().padStart(2, '0')}</span>
-                                                        <a href={newUrl} className="text-sm text-neutral-300 hover:text-white transition-colors flex-1 block break-words">
-                                                            {title}
-                                                        </a>
+                                                        <div className="min-w-0 flex-1">
+                                                            <a href={newUrl} className="block break-words text-sm text-neutral-300 hover:text-white">
+                                                                {title} <span className="text-emerald-300">· {score}/10</span>
+                                                            </a>
+                                                            <p className="text-xs text-neutral-400">{reason}</p>
+                                                        </div>
                                                         <Link href={newUrl} className="opacity-0 group-hover/title:opacity-100 px-2 py-1 bg-emerald-600/20 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded text-xs transition-all shrink-0">
                                                             Draft
                                                         </Link>

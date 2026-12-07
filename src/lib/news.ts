@@ -2,10 +2,17 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
+import { profilesService } from './profiles';
 import { openRouterService } from './openrouter';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const TRENDS_FILE = path.join(DATA_DIR, 'trends.json');
+
+export interface TrendHeadline {
+    title: string;
+    score: number;
+    reason: string;
+}
 
 export interface TrendItem {
     title: string;
@@ -17,10 +24,11 @@ export interface TrendItem {
     category?: string;
     editorAnalysis?: {
         relatedTopic: string;
-        proposedTitles: string[];
+        proposedTitles: TrendHeadline[];
     };
 }
 
+const TRENDS_CACHE_VERSION = 2;
 const NEWS_API_KEY = process.env.NEWS_API_KEY;
 const GOOGLE_NEWS_BASE_URL = 'https://news.google.com/rss/search';
 
@@ -50,7 +58,7 @@ export class NewsService {
         if (fs.existsSync(TRENDS_FILE)) {
             try {
                 const data = JSON.parse(fs.readFileSync(TRENDS_FILE, 'utf-8'));
-                if (data.updatedAt && data.trends) {
+                if (data.version === TRENDS_CACHE_VERSION && data.updatedAt && data.trends) {
                     const ageInHours = (new Date().getTime() - new Date(data.updatedAt).getTime()) / (1000 * 60 * 60);
                     if (ageInHours < CACHE_HOURS) {
                         return data.trends;
@@ -129,7 +137,9 @@ export class NewsService {
                         context: t.context!
                     }));
 
-                    const editorAnalysisMap = await openRouterService.generateEditorAnalysisForTrends(enrichedTopTrends);
+                    const profiles = await profilesService.getProfiles();
+                    const editor = profiles.find(profile => /editor/i.test(profile.role));
+                    const editorAnalysisMap = await openRouterService.generateEditorAnalysisForTrends(enrichedTopTrends, editor);
 
                     finalTrends.forEach(t => {
                         if (editorAnalysisMap[t.title]) {
@@ -145,6 +155,7 @@ export class NewsService {
             const tempFile = `${TRENDS_FILE}.${randomUUID()}.tmp`;
             try {
                 fs.writeFileSync(tempFile, JSON.stringify({
+                    version: TRENDS_CACHE_VERSION,
                     updatedAt: new Date().toISOString(),
                     trends: finalTrends
                 }, null, 2), { flag: 'wx' });
