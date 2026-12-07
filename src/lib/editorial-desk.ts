@@ -8,7 +8,7 @@ import { getArticleAnalytics } from './google-analytics';
 import { getImageFeedback } from './image-feedback';
 import { changeRubric, getGraderState } from './grader-store';
 import { isGraderKind, rubricCriteria } from './grader-types';
-import { getEditorialMetrics } from './model-metrics';
+import { getEditorialMetrics, getRevisionHistory } from './model-metrics';
 import { openRouterService } from './openrouter';
 import type { Profile } from './types';
 import { wordpressService } from './wordpress';
@@ -140,15 +140,39 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
 
     const graderState = getGraderState();
     const discardedMedia = new Set(images.discarded.map(image => String(image.mediaId)));
+    const latestGradeByRevision = new Map([...graderState.grades.values()].flatMap(grade =>
+        grade.revisionId && grade.kind === 'article' ? [[grade.revisionId, grade] as const] : []));
+    const revisions = getRevisionHistory().map(revision => {
+        const prior = revision.gradeId ? graderState.grades.get(revision.gradeId) : undefined;
+        const observed = latestGradeByRevision.get(revision.revisionId);
+        const after = observed?.versionHash === revision.afterHash ? observed : undefined;
+        const comparable = prior && after && prior.rubricVersion === after.rubricVersion && prior.model &&
+            prior.model === after.model && revision.beforeHash !== revision.afterHash;
+        return {
+            revisionId: revision.revisionId, postId: revision.postId, reason: revision.reason,
+            sourceModel: revision.sourceModel, revisionModel: revision.model, writerProfileId: revision.profileId,
+            before: prior && { id: prior.id, score: prior.score, graderModel: prior.model, rubricVersion: prior.rubricVersion, critical: prior.critical },
+            after: after && { id: after.id, score: after.score, graderModel: after.model, rubricVersion: after.rubricVersion, critical: after.critical },
+            comparable: Boolean(comparable), delta: comparable ? after.score - prior.score : undefined,
+            changed: revision.beforeHash !== revision.afterHash,
+            usage: revision.usage,
+        };
+    });
+    run.qualityProcess = {
+        grades: graderState.grades.size,
+        revisions: revisions.length,
+        promptedByGrader: revisions.filter(revision => revision.reason === 'grader').length,
+        comparable: revisions.filter(revision => revision.comparable).length,
+    };
     const gradeExamples = [...graderState.grades.values()].map(grade => ({
         ...grade,
         decision: grade.decision ?? (grade.kind === 'image' && grade.reference && discardedMedia.has(grade.reference)
             ? 'needs_work' : undefined),
     })).reverse()
         .sort((a, b) => Number(Boolean(b.decision)) - Number(Boolean(a.decision))).slice(0, 24)
-        .map(({ id, kind, score, critical, decision, rubricVersion, criteria }) => ({
-            id, kind, score, critical, decision, rubricVersion,
-            criteria: criteria.map(item => ({ key: item.key, score: item.score, evidence: item.evidence.slice(0, 200) })),
+        .map(({ id, kind, score, critical, decision, rubricVersion, criteria, model, postId, workflowId, checks, reference, at }) => ({
+            id, kind, score, critical, decision, rubricVersion, graderModel: model, postId, workflowId, checks, reference, at,
+            criteria: criteria.map(item => ({ key: item.key, score: item.score, evidence: item.evidence.slice(0, 200), adjustment: item.adjustment.slice(0, 200) })),
         }));
     const overview = {
         coverage: run.coverage,
@@ -157,6 +181,8 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
         previousHeadlineFlow: previous?.headlineFlow,
         graderRubrics: graderState.rubrics,
         gradeExamples,
+        qualityProcess: run.qualityProcess,
+        revisionExamples: [...revisions].reverse().slice(0, 15),
         historicalModelAttemptsByTask: modelMetrics.usageByTask,
         previousProcessImprovements: previous?.processImprovements,
         versionsByStatus: counts(posts, post => post.status),
@@ -198,6 +224,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     const plan = object(await openRouterService.thinkAsEditor(editor, `
 Primero identifica hallazgos y anota mejoras sobre línea editorial, blog, sistema e imágenes. Prioriza la línea editorial.
 Revisa el flujo completo de editorialWorkflow y sus traspasos, desde encontrar temas hasta aprender después de publicar. Puedes proponer mejoras fuera de estas etapas, por ejemplo coordinación, costos, instrumentos o criterios de decisión. Usa las métricas por tarea como historial de intentos, no como un embudo ni como tiempos completos del equipo. Si una señal falta, identifica qué medir en vez de atribuirle una causa.
+Relaciona los criterios débiles y los hallazgos críticos con las reescrituras de revisionExamples. Distingue las reescrituras iniciadas desde el grader de otras revisiones. Usa los modelos efectivos y los intentos, costos y tiempos registrados. Una diferencia de notas solo es comparable cuando coincide el modelo evaluador y la versión de rúbrica; no equivale a causalidad. Una evaluación posterior ausente queda pendiente.
 Para titulares de la sección Titulares, incluidos los derivados de noticias, distingue opciones únicas recomendadas, aperturas del editor, borradores, guardados y publicaciones confirmadas. Revisa diferencias por posición cuando haya muestra suficiente. El contador filtrado solo cubre candidatos devueltos por el modelo que la aplicación desechó; no mide su lluvia de ideas interna. Una apertura no implica preferencia ni lectura pública y la posición no demuestra causalidad.
 Cuando haya señales visuales, analiza motivos de descarte y modelos con sus tamaños de muestra. Propón pruebas de portada, instrucciones visuales o mejoras de traducción del texto en imágenes.
 Contrasta tráfico, tiempo de interacción y eventos clave de GA4 entre ventanas comparables por URL y versión. Usa los totales del sitio y la portada como contexto general. La portada ya está incluida en el total. Si no hay filas de artículos, cita la falta de cobertura y evita inferir su rendimiento o asignar feedback individual a partir del tráfico general. Una fila ausente significa dato no disponible. Una portada y un resultado de tráfico coincidentes no prueban causalidad. Distingue correlaciones, antigüedad y volumen de muestra de resultados de experimentos.

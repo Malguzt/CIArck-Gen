@@ -43,11 +43,11 @@ export async function gradeArtifact(input: GradeInput): Promise<ArtifactGrade> {
 async function evaluate(input: GradeInput, id: string, rubric: ReturnType<typeof getGraderState>['rubrics'][GradeInput['kind']]) {
     const criteria = rubricCriteria[input.kind];
     const checks = checksFor(input);
-    const scope: { workflowId?: string; postId?: number; model?: string } = {
-        workflowId: input.workflowId, postId: input.postId,
+    const scope: { workflowId?: string; postId?: number; revisionId?: string; model?: string } = {
+        workflowId: input.workflowId, postId: input.postId, revisionId: input.revisionId,
     };
     const factual = input.kind === 'article' && !input.comparison
-        ? withModelMetrics({ workflowId: scope.workflowId, postId: scope.postId },
+        ? withModelMetrics({ workflowId: scope.workflowId, postId: scope.postId, revisionId: scope.revisionId },
             () => openRouterService.validateContent(input.artifact)).catch(error => {
                 console.warn('Automatic fact-check unavailable:', error instanceof Error ? error.message : 'unknown');
                 return undefined;
@@ -91,7 +91,8 @@ Devuelve JSON {"transcription":"texto visible si aplica","criteria":[{"key":"cla
     const grade: ArtifactGrade = {
         id, kind: input.kind, reference: input.reference, score, criteria: graded, checks, critical,
         transcription: input.kind === 'image' && typeof raw?.transcription === 'string' ? raw.transcription.slice(0, 1000) : undefined,
-        model: scope.model, rubricVersion: rubric.version, at: new Date().toISOString(),
+        model: scope.model, workflowId: scope.workflowId, postId: scope.postId,
+        revisionId: input.revisionId, versionHash: input.versionHash, rubricVersion: rubric.version, at: new Date().toISOString(),
     };
     saveGrade(grade);
     return grade;

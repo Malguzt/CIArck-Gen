@@ -241,6 +241,15 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                             </dl>
                         </section>
                     )}
+                    {report.qualityProcess && (
+                        <section className={panel}>
+                            <h3 className="text-xl font-semibold text-white">Evaluaciones y reescrituras</h3>
+                            <p className="text-sm text-neutral-300">
+                                {report.qualityProcess.grades} evaluaciones · {report.qualityProcess.revisions} reescrituras registradas ·{' '}
+                                {report.qualityProcess.promptedByGrader} a partir del grader · {report.qualityProcess.comparable} comparaciones antes/después
+                            </p>
+                        </section>
+                    )}
                     {!!report.processImprovements?.length && (
                         <section className={panel}>
                             <h3 className="text-xl font-semibold text-white">Mejoras del proceso editorial</h3>

@@ -27,6 +27,10 @@ export interface ArtifactGrade {
     critical: string[];
     model?: string;
     rubricVersion: number;
+    workflowId?: string;
+    postId?: number;
+    revisionId?: string;
+    versionHash?: string;
     decision?: 'accepted' | 'needs_work';
     at: string;
 }
@@ -42,6 +46,8 @@ export interface GradeInput {
     dimensions?: { width: number; height: number };
     workflowId?: string;
     postId?: number;
+    revisionId?: string;
+    versionHash?: string;
 }
 
 export interface Rubric {

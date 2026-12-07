@@ -36,6 +36,12 @@ export interface DeskRun {
     baseline?: { reviewedPosts: number; matchedArticles: number; discardedImages: number; articlesByAuthor: Record<string, number> };
     status: 'gathering' | 'reading' | 'complete' | 'failed';
     coverage?: string[];
+    qualityProcess?: {
+        grades: number;
+        revisions: number;
+        promptedByGrader: number;
+        comparable: number;
+    };
     headlineFlow?: ReturnType<typeof getEditorialMetrics>['headlineFlow'];
     notes: DeskNote[];
     visuals?: { generated: number; discarded: number; reasons: Record<string, number>; byModel?: Record<string, { generated: number; discarded: number }> };

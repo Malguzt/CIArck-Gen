@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { gradeArtifact } from '@/lib/artifact-grader';
 import { isGraderKind } from '@/lib/grader-types';
 import { changeRubric, getGraderState, recordGradeDecision } from '@/lib/grader-store';
-import { metricPostId, workflowId } from '@/lib/model-metrics';
+import { contentHash, metricPostId, workflowId } from '@/lib/model-metrics';
 
 export function GET() {
     return NextResponse.json({ rubrics: getGraderState().rubrics });
@@ -31,6 +31,8 @@ export async function POST(req: Request) {
             source: typeof body.source === 'string' ? body.source.slice(0, 60000) : undefined,
             reference: typeof body.reference === 'string' ? body.reference.slice(0, 160) : undefined,
             workflowId: workflowId(body.workflowId), postId: metricPostId(body.postId), imageUrl,
+            revisionId: workflowId(body.revisionId),
+            versionHash: body.kind === 'article' && body.comparison !== true ? contentHash(body.artifact) : undefined,
             dimensions: dimensions && Number.isFinite(dimensions.width) && Number.isFinite(dimensions.height)
                 ? { width: dimensions.width, height: dimensions.height } : undefined,
         });

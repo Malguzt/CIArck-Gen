@@ -229,7 +229,7 @@ export default function NewPostForm() {
 
             const data = await res.json();
             setGeneratedContent(data);
-            setDraftGradeInput({ kind: 'article', artifact: `${data.title}\n${data.content}`, brief: [topic, context].filter(Boolean).join('\n'),
+            setDraftGradeInput({ kind: 'article', artifact: data.content, brief: [topic, context].filter(Boolean).join('\n'),
                 workflowId: id, reference: data.title });
             setCreditedProfileId(profileId || undefined);
             setSelectedExistingPostId(null);
@@ -276,7 +276,7 @@ export default function NewPostForm() {
         setCreditedProfileId(draft.writerProfileId);
         setSelectedExistingPostId(null);
         setGeneratedContent({ title: draft.title, content: draft.content });
-        setDraftGradeInput({ kind: 'article', artifact: `${draft.title}\n${draft.content}`, brief: draft.title,
+        setDraftGradeInput({ kind: 'article', artifact: draft.content, brief: draft.title,
             workflowId: draft.workflowId, reference: draft.title });
         setValidationReport(draft.report);
         setEditorSuggestions({ [draft.editorName]: draft.suggestions });
@@ -386,7 +386,7 @@ export default function NewPostForm() {
         }
     };
 
-    const handleRequestRevision = async () => {
+    const handleRequestRevision = async (gradeId?: string) => {
         if (!generatedContent?.content || !(creditedProfileId || profileId)) return;
 
         setIsRevising(true);
@@ -400,6 +400,7 @@ export default function NewPostForm() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     workflowId,
+                    gradeId,
                     postId: selectedExistingPostId,
                     content: generatedContent.content,
                     validationReport: validationReport,
@@ -408,13 +409,12 @@ export default function NewPostForm() {
                 }),
             });
             
-            if (!res.ok) throw new Error('Revision failed');
-            
             const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Revision failed');
             // Update the main content box with the newly revised HTML
             setGeneratedContent(prev => prev ? { ...prev, content: data.revisedContent } : null);
-            setDraftGradeInput({ kind: 'article', artifact: `${generatedContent.title}\n${data.revisedContent}`,
-                brief: draftGradeInput?.brief || generatedContent.title, source: previousContent, workflowId,
+            setDraftGradeInput({ kind: 'article', artifact: data.revisedContent, revisionId: data.revisionId,
+                brief: draftGradeInput?.brief || generatedContent.title, source: previousContent, workflowId: data.workflowId ?? workflowId,
                 postId: selectedExistingPostId ?? undefined, reference: generatedContent.title });
             const diff = computeContentDiff(previousContent, data.revisedContent || '');
             setValidationReport(null);
@@ -423,7 +423,7 @@ export default function NewPostForm() {
             // Optionally, we could clear editor suggestions here, but keeping them might be useful for reference.
         } catch (err) {
             finishTask('failed');
-            setError('Failed to request revision from the original writer. Try again.');
+            setError(err instanceof Error ? err.message : 'Failed to request revision from the original writer. Try again.');
         } finally {
             finishTask();
             setIsRevising(false);
@@ -790,7 +790,10 @@ export default function NewPostForm() {
             )}
             {generatedContent && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                    {draftGradeInput && <GradePanel input={draftGradeInput} />}
+                    {draftGradeInput && <GradePanel input={draftGradeInput}
+                        onRevise={draftGradeInput.artifact === generatedContent.content && !isRevising && !isPublishing &&
+                            !isEditing && !isValidating && (creditedProfileId || profileId)
+                            ? gradeId => void handleRequestRevision(gradeId) : undefined} />}
 
                     <div className="p-6 rounded-2xl bg-neutral-900 border border-neutral-800">
                         <input
@@ -1003,7 +1006,7 @@ export default function NewPostForm() {
                             </button>
                             {Object.keys(editorSuggestions).length > 0 && (
                                 <button
-                                    onClick={handleRequestRevision}
+                                    onClick={() => void handleRequestRevision()}
                                     disabled={isValidating || isPublishing || isEditing || isRevising}
                                     className="px-6 py-3 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 font-medium hover:bg-blue-600/30 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >

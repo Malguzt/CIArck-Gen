@@ -10,7 +10,7 @@ export type ModelTask = 'writing' | 'headlineDesk' | 'grading' | 'imageGrading' 
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
     'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
 
-type Scope = { workflowId?: string; postId?: number };
+type Scope = { workflowId?: string; postId?: number; revisionId?: string };
 type Usage = Scope & {
     kind: 'call'; task: ModelTask; requestedModel: string; model?: string; durationMs: number;
     cost?: number; promptTokens?: number; completionTokens?: number; ok: boolean; error?: string;
@@ -25,7 +25,9 @@ type Event = Usage |
     { kind: 'headlineBatch'; batchId: string; analyzed: number; filtered: number; source?: 'editorial';
         headlines: { id: string; rank: number; score: number; category?: string }[] } |
     { kind: 'headlineOpened'; headlineId: string } |
-    { kind: 'headlineDraft'; headlineId?: string; workflowId: string };
+    { kind: 'headlineDraft'; headlineId?: string; workflowId: string } |
+    (Scope & { kind: 'revision'; revisionId: string; beforeHash: string; afterHash: string; gradeId?: string;
+        model?: string; profileId: string; reason: 'grader' | 'editorial' });
 
 const context = new AsyncLocalStorage<Scope & { model?: string }>();
 const directory = path.join(process.cwd(), 'data');
@@ -68,7 +70,7 @@ export function recordMetric(event: Event) {
 export function recordModelCall(call: Omit<Usage, 'kind'>) {
     const scope = context.getStore();
     if (scope && call.ok) scope.model = call.model;
-    recordMetric({ kind: 'call', workflowId: scope?.workflowId, postId: scope?.postId, ...call });
+    recordMetric({ kind: 'call', workflowId: scope?.workflowId, postId: scope?.postId, revisionId: scope?.revisionId, ...call });
 }
 
 export function recordDraft(id: string | undefined, content: string) {
@@ -156,6 +158,35 @@ function summarize(calls: Usage[]) {
             task, ...stage, models: [...stage.models], averageMs: stage.totalMs / stage.calls,
         })),
     };
+}
+
+export function getRevisionHistory() {
+    const events = readMetrics();
+    const preceding = new Map<string, string>();
+    const calls = new Map<string, Usage[]>();
+    const revisions: (Extract<Event, { kind: 'revision' }> & { sourceModel?: string })[] = [];
+    const posts = new Map<string, number>();
+
+    for (const event of events) {
+        if (event.kind === 'publish' && event.workflowId) posts.set(event.workflowId, event.postId);
+        if (event.kind === 'draft') preceding.set(`${event.workflowId}:${event.hash}`, event.model);
+        if (event.kind === 'call' && event.revisionId) {
+            const revisionCalls = calls.get(event.revisionId) ?? [];
+            revisionCalls.push(event);
+            calls.set(event.revisionId, revisionCalls);
+        }
+        if (event.kind === 'revision') {
+            const sourceModel = event.workflowId ? preceding.get(`${event.workflowId}:${event.beforeHash}`) : undefined;
+            revisions.push({ ...event, sourceModel });
+            if (event.model && event.workflowId) preceding.set(`${event.workflowId}:${event.afterHash}`, event.model);
+        }
+    }
+
+    return revisions.map(revision => ({
+        ...revision,
+        postId: revision.postId ?? (revision.workflowId ? posts.get(revision.workflowId) : undefined),
+        usage: summarize(calls.get(revision.revisionId) ?? []),
+    }));
 }
 
 export function getWorkflowCost(id: string) {

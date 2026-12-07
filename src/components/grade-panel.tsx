@@ -4,7 +4,7 @@ import { startTabTask } from '@/lib/tab-task-status';
 import { useEffect, useState } from 'react';
 import { rubricCriteria, type ArtifactGrade, type GradeInput } from '@/lib/grader-types';
 
-export function GradeResult({ grade }: { grade: ArtifactGrade }) {
+export function GradeResult({ grade, onRevise }: { grade: ArtifactGrade; onRevise?: (gradeId: string) => void }) {
     const [decision, setDecision] = useState(grade.decision);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -54,12 +54,16 @@ export function GradeResult({ grade }: { grade: ArtifactGrade }) {
                     Requiere cambios
                 </button>
             </div>
+            {onRevise && (grade.score < 7 || grade.critical.length > 0 || decision === 'needs_work') && (
+                <button type="button" className="mt-2 rounded bg-blue-700 px-3 py-1.5 text-white"
+                    onClick={() => onRevise(grade.id)}>Reescribir con esta evaluación</button>
+            )}
             {error && <p role="alert" className="mt-2 text-red-300">{error}</p>}
         </details>
     );
 }
 
-export default function GradePanel({ input }: { input: GradeInput }) {
+export default function GradePanel({ input, onRevise }: { input: GradeInput; onRevise?: (gradeId: string) => void }) {
     const body = JSON.stringify(input);
     const [result, setResult] = useState<{ body: string; grade?: ArtifactGrade; error?: string }>();
     const [retry, setRetry] = useState(0);
@@ -95,7 +99,7 @@ export default function GradePanel({ input }: { input: GradeInput }) {
     if (result?.body !== body) {
         return <p role="status" className="text-sm text-blue-200">{input.kind === 'article' && !input.comparison ? 'Evaluando el borrador y verificando afirmaciones…' : 'Evaluando con la rúbrica…'}</p>;
     }
-    if (result.grade) return <GradeResult key={result.grade.id} grade={result.grade} />;
+    if (result.grade) return <GradeResult key={result.grade.id} grade={result.grade} onRevise={onRevise} />;
     return (
         <p role="status" className="text-sm text-amber-300">
             {result.error}{' '}
