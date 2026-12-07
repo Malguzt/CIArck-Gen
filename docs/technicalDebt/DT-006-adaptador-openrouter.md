@@ -9,7 +9,7 @@ x-ciarck-debt-status: "open"
 
 ## Estado actual
 
-Abierta con avance parcial. El escritorio y Titulares validan el JSON dentro del reintento y registran las respuestas rechazadas como fallidas. La selección automática para estas tareas exige que el catálogo anuncie soporte para el modo JSON. Otros consumidores aún parsean fuera del reintento y la separación del transporte queda pendiente.
+Abierta con avance parcial. El escritorio, Titulares, las conversaciones editoriales y sus reflexiones validan el JSON dentro del reintento y registran las respuestas rechazadas como fallidas. La selección automática para estas tareas exige que el catálogo anuncie soporte para el modo JSON. Otros consumidores aún parsean fuera del reintento y la separación del transporte queda pendiente.
 
 ## Deuda observada
 

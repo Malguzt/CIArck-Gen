@@ -19,6 +19,20 @@ export interface WriterFeedback {
     feedback: string;
 }
 
+export type EditorialSpeaker = 'editor' | 'writer';
+
+export interface EditorialConversation {
+    editorId: string;
+    writerId: string;
+    turns: { speaker: EditorialSpeaker; message: string }[];
+    closed: boolean;
+    reflections: Partial<Record<EditorialSpeaker, { memories: string[]; applied: boolean }>>;
+}
+
+export function conversationLearned(conversation?: EditorialConversation): boolean {
+    return Boolean(conversation?.reflections.editor?.applied && conversation.reflections.writer?.applied);
+}
+
 export interface DeskRun {
     id: string;
     startedAt: string;
@@ -55,6 +69,7 @@ export interface DeskRun {
     readings?: { id: number; title: string; reason: string }[];
     meeting?: string;
     writers?: WriterFeedback[];
+    conversations?: EditorialConversation[];
     error?: string;
 }
 
@@ -81,6 +96,7 @@ export function getDeskRuns(): DeskRun[] {
 
 export function writerFeedback(profileId: string): string | undefined {
     const reports = getDeskRuns();
-    return reports.find(run => run.status === 'complete' && run.writers?.some(writer => writer.profileId === profileId))
-        ?.writers?.find(writer => writer.profileId === profileId)?.feedback;
+    const report = reports.find(run => run.status === 'complete' && run.writers?.some(writer => writer.profileId === profileId));
+    if (!report || report.conversations) return;
+    return report.writers?.find(writer => writer.profileId === profileId)?.feedback;
 }

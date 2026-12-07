@@ -36,16 +36,19 @@ function consolidate(snapshot: string[], result: unknown): string[] {
     return merged.sort((a, b) => a.first - b.first).map(item => item.memory);
 }
 
-export async function learnProfileMemory(id: string, candidates: unknown[], condenseNow = false): Promise<void> {
+export async function learnProfileMemory(id: string, candidates: unknown[], condenseNow = false): Promise<boolean> {
+    let incorporated = false;
     try {
         const profile = await profilesService.getProfile(id);
-        if (!profile) return;
+        if (!profile) return false;
         const current = profile.memories ?? [];
         const known = distinctMemories(current);
         const incoming = distinctMemories([...current, ...candidates]).slice(known.length);
         const updated = incoming.length ? await profilesService.addMemories(id, incoming) : undefined;
+        if (incoming.length && !updated && !(await profilesService.getProfile(id))) return false;
+        incorporated = true;
         const snapshot = updated ?? (condenseNow ? current : undefined);
-        if (!snapshot || snapshot.length < 2) return;
+        if (!snapshot || snapshot.length < 2) return true;
 
         const unique = distinctMemories(snapshot);
         const existingOversize = snapshot.filter(memory => memory.length > 1500);
@@ -57,4 +60,5 @@ export async function learnProfileMemory(id: string, candidates: unknown[], cond
     } catch (error) {
         console.warn('Could not finish profile memory update:', error);
     }
+    return incorporated;
 }

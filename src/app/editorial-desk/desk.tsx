@@ -45,11 +45,15 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
     const [runs, setRuns] = useState(initialRuns);
     const [selected, setSelected] = useState('');
     const [running, setRunning] = useState(false);
+    const [applyingMemories, setApplyingMemories] = useState(false);
     const [error, setError] = useState('');
     const report = runs.find(run => run.id === selected) ?? runs[0];
+    const conversations = new Map(report?.conversations?.map(conversation => [conversation.writerId, conversation]));
+    const learned = new Set(report?.conversations?.filter(conversation =>
+        conversation.reflections.editor?.applied && conversation.reflections.writer?.applied).map(conversation => conversation.writerId));
 
     useEffect(() => {
-        if (!running) return;
+        if (!running && !applyingMemories) return;
         const controller = new AbortController();
         const poll = window.setInterval(async () => {
             try {
@@ -60,7 +64,7 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
             }
         }, 2000);
         return () => { window.clearInterval(poll); controller.abort(); };
-    }, [running]);
+    }, [running, applyingMemories]);
 
     async function think() {
         setSelected('');
@@ -84,6 +88,27 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
         }
     }
 
+    async function applyMemories(runId: string) {
+        setError('');
+        setApplyingMemories(true);
+        const finishTask = startTabTask();
+        try {
+            const response = await fetch('/api/editorial-desk', {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ runId }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
+            setRuns(previous => previous.map(run => run.id === runId ? data.run : run));
+        } catch (error) {
+            finishTask('failed');
+            setError(error instanceof Error ? error.message : 'No se pudieron retomar las conversaciones.');
+        } finally {
+            finishTask();
+            setApplyingMemories(false);
+        }
+    }
+
     return (
         <div className="space-y-6">
             <header className="space-y-2">
@@ -97,14 +122,15 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                         {!editors.length && <option value="">Sin perfil de editora</option>}
                         {editors.map(editor => <option key={editor.id} value={editor.id}>{editor.name}</option>)}
                     </select>
-                    <button type="button" onClick={() => void think()} disabled={running || !editorId || !writers.length}
+                    <button type="button" onClick={() => void think()} disabled={running || applyingMemories || !editorId || !writers.length}
                         className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
                         {running ? 'Analizando…' : 'Do the think'}
                     </button>
                 </div>
                 {running && (
                     <p role="status" className="text-sm text-blue-200">
-                        {report?.status === 'reading' ? 'Notas preliminares guardadas. La editora está revisando evidencias y preparando el cierre.' :
+                        {report?.status === 'complete' ? 'Informe guardado. El equipo está conversando y extrayendo aprendizajes.' :
+                            report?.status === 'reading' ? 'Notas preliminares guardadas. La editora está revisando evidencias y preparando el cierre.' :
                             'La editora está recopilando las métricas y tomando notas.'}
                     </p>
                 )}
@@ -292,13 +318,43 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                         <section className={panel}>
                             <h3 className="text-xl font-semibold text-white">Reunión con los escritores</h3>
                             <p className="whitespace-pre-wrap text-neutral-200">{report.meeting}</p>
+                            {report.status === 'complete' && report.writers?.some(writer =>
+                                !learned.has(writer.profileId)) && (
+                                <button type="button" onClick={() => void applyMemories(report.id)}
+                                    disabled={running || applyingMemories}
+                                    className="rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-2 text-sm font-semibold text-white disabled:text-neutral-400">
+                                    {applyingMemories ? 'Conversando…' : conversations.size ? 'Retomar conversaciones' : 'Conversar sobre el feedback'}
+                                </button>
+                            )}
                             <div className="grid gap-3 md:grid-cols-2">
-                                {report.writers?.map(writer => (
-                                    <article key={writer.profileId} className="space-y-2 rounded-lg bg-neutral-950 p-4">
-                                        <Link href={`/profiles/${writer.profileId}`} className="font-semibold text-blue-200 hover:underline">{writer.name}</Link>
-                                        <p className="whitespace-pre-wrap text-sm text-neutral-300">{writer.feedback}</p>
-                                    </article>
-                                ))}
+                                {report.writers?.map(writer => {
+                                    const conversation = conversations.get(writer.profileId);
+                                    return (
+                                        <article key={writer.profileId} className="space-y-2 rounded-lg bg-neutral-950 p-4">
+                                            <Link href={`/profiles/${writer.profileId}`} className="font-semibold text-blue-200 hover:underline">{writer.name}</Link>
+                                            <p className="whitespace-pre-wrap text-sm text-neutral-300">{writer.feedback}</p>
+                                            {conversation && (
+                                                <details className="text-sm text-neutral-300">
+                                                    <summary className="cursor-pointer">
+                                                        Conversación · {conversation.turns.length} intervenciones
+                                                        {!conversation.closed && ' · en curso o pendiente'}
+                                                    </summary>
+                                                    <ul className="mt-2 space-y-2">
+                                                        {conversation.turns.map((turn, index) => (
+                                                            <li key={index} className="whitespace-pre-wrap rounded bg-neutral-900 p-2">
+                                                                <strong>{turn.speaker === 'editor' ? report.editorName : writer.name}</strong>
+                                                                <p>{turn.message}</p>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </details>
+                                            )}
+                                            {learned.has(writer.profileId) && (
+                                                <p className="text-xs text-emerald-300">Ambos perfiles revisaron qué recordar</p>
+                                            )}
+                                        </article>
+                                    );
+                                })}
                             </div>
                         </section>
                     )}

@@ -9,6 +9,8 @@ const POLICIES = {
     writing: ['openai/gpt-3.5-turbo', 'openrouter/auto', 'openai/gpt-4o-mini'],
     memoryCondensation: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     editorialDesk: ['openai/gpt-4o', 'openai/gpt-4o-mini'],
+    editorialDialogue: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
+    editorialReflection: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     scheduling: ['perplexity/sonar-pro', 'perplexity/sonar'],
     translation: ['openai/gpt-4o', 'openai/gpt-4o-mini'],
     verification: ['perplexity/sonar-pro', 'perplexity/sonar'],
@@ -119,7 +121,8 @@ export async function resolveModels(task: ModelTask, requested?: string, models?
         if (!model || id.endsWith(':nitro')) return Infinity;
         return estimatedModelPrice(model, task);
     };
-    const editorial = task === 'editorialDesk' || task === 'headlineDesk';
+    const editorial = task === 'editorialDesk' || task === 'headlineDesk' ||
+        task === 'editorialDialogue' || task === 'editorialReflection';
     const inexpensive = catalog.filter(model => supportsTask(model, task) && !configured.includes(model.id) &&
         (!editorial || model.supported_parameters?.includes('response_format')))
         .map(model => ({ id: model.id, price: estimatedModelPrice(model, task) }))
