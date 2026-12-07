@@ -8,14 +8,36 @@ const REPORT_KEY = 'ciarck-editorial-headlines-v1';
 
 type Headline = {
     id: string; title: string; score: number; angle: string; reason: string; sources: string[]; context: string;
+    publicationDay?: string;
 };
+
+const undated = 'undated';
+const dayFormatter = new Intl.DateTimeFormat('es-CL', {
+    dateStyle: 'full', timeZone: 'UTC',
+});
+
+function dayLabel(day: string) {
+    return day === undated ? 'Sin fecha sugerida' : dayFormatter.format(new Date(`${day}T12:00:00Z`));
+}
 
 export default function HeadlineDesk({ editors }: { editors: { id: string; name: string }[] }) {
     const [editorId, setEditorId] = useState(editors[0]?.id ?? '');
     const [focus, setFocus] = useState('');
-    const [report, setReport] = useState<{ headlines: Headline[]; archive: string[]; focus: string }>();
+    const [report, setReport] = useState<{ headlines: Headline[]; archive: string[]; focus: string; timeZone?: string }>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [selectedDay, setSelectedDay] = useState<string>();
+    const groups = new Map<string, Headline[]>();
+    for (const headline of report?.headlines ?? []) {
+        const day = headline.publicationDay ?? undated;
+        const group = groups.get(day) ?? [];
+        group.push(headline);
+        groups.set(day, group);
+    }
+    const days = [...groups.keys()].sort();
+    const activeDay = selectedDay && groups.has(selectedDay) ? selectedDay : days[0];
+    const dayIndex = days.indexOf(activeDay);
+    const dayHeadlines = groups.get(activeDay) ?? [];
 
     useEffect(() => {
         try {
@@ -35,11 +57,12 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
         try {
             const response = await fetch('/api/editorial-headlines', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ editorId, focus }),
+                body: JSON.stringify({ editorId, focus, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
             });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error);
-            const selection = { headlines: result.headlines, archive: result.archive, focus };
+            const selection = { headlines: result.headlines, archive: result.archive, focus, timeZone: result.timeZone };
+            setSelectedDay(undefined);
             setReport(selection);
             try {
                 sessionStorage.setItem(REPORT_KEY, JSON.stringify(selection));
@@ -88,8 +111,24 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
                             source: report.archive.join('\n'), brief: report.focus || 'Titulares para el blog',
                             reference: 'Selección del escritorio de titulares',
                         }} />
+                        <nav aria-label="Días sugeridos" className="space-y-2 rounded-xl border border-neutral-800 p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button type="button" disabled={dayIndex <= 0} onClick={() => setSelectedDay(days[dayIndex - 1])}
+                                    className="rounded-lg bg-neutral-800 px-3 py-2 text-sm disabled:opacity-40">Anterior</button>
+                                <select aria-label="Día sugerido para publicar" value={activeDay}
+                                    onChange={event => setSelectedDay(event.target.value)} className="min-w-0 rounded-lg bg-neutral-800 p-2 text-sm">
+                                    {days.map(day => <option key={day} value={day}>{dayLabel(day)} · {groups.get(day)?.length}</option>)}
+                                </select>
+                                <button type="button" disabled={dayIndex >= days.length - 1} onClick={() => setSelectedDay(days[dayIndex + 1])}
+                                    className="rounded-lg bg-neutral-800 px-3 py-2 text-sm disabled:opacity-40">Siguiente</button>
+                            </div>
+                            <p className="text-xs text-neutral-400" aria-live="polite">
+                                {dayHeadlines.length} {dayHeadlines.length === 1 ? 'propuesta' : 'propuestas'} · {dayLabel(activeDay)}
+                                {report.timeZone && ` · ${report.timeZone}`}
+                            </p>
+                        </nav>
                         <ol className="space-y-3">
-                            {report.headlines.map(headline => (
+                            {dayHeadlines.map(headline => (
                                 <li key={headline.id} className="space-y-2 rounded-xl bg-neutral-950 p-4">
                                     <h3 className="font-semibold text-white">{headline.title} <span className="text-emerald-300">· {headline.score}/10</span></h3>
                                     <p className="text-sm text-neutral-300">{headline.angle}</p>
