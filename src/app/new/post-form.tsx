@@ -1,5 +1,8 @@
 'use client';
 
+// TODO: 001 — ../../../docs/technicalDebt/DT-001-orquestacion-del-editor.md
+// TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
+
 import { useState, useEffect } from 'react';
 import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';

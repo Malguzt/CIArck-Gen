@@ -1,5 +1,7 @@
 'use client';
 
+// TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
+
 import { useEffect, useState } from 'react';
 import type { BlogPost, Profile, PublicationSuggestion } from '@/lib/types';
 

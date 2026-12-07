@@ -1,3 +1,5 @@
+// TODO: 015 — ../../../../docs/technicalDebt/DT-015-contratos-de-rutas.md
+
 import { NextResponse } from 'next/server';
 import { recordDraft, withModelMetrics, workflowId } from '@/lib/model-metrics';
 import { writerPrompt } from '@/lib/writer-prompt';

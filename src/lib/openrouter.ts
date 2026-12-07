@@ -1,3 +1,5 @@
+// TODO: 006 — ../../docs/technicalDebt/DT-006-adaptador-openrouter.md
+
 import { BlogPost, PublicationSuggestion, OpenRouterMessage, OpenRouterCompletionResponse, Profile, ScoredSuggestion, ValidationReport, ValidationClaim } from './types';
 import { writerFeedback } from './editorial-desk-store';
 import type { TrendItem } from './news';

@@ -1,3 +1,5 @@
+// TODO: 005 — ../../docs/technicalDebt/DT-005-adaptador-wordpress.md
+
 export interface OpenRouterMessage {
     role: 'user' | 'assistant' | 'system';
     content: string;

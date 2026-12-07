@@ -1,3 +1,7 @@
+// TODO: 003 — ../../docs/technicalDebt/DT-003-grupos-multilingues.md
+// TODO: 009 — ../../docs/technicalDebt/DT-009-ejecucion-del-escritorio.md
+// TODO: 012 — ../../docs/technicalDebt/DT-012-analitica-y-cobertura.md
+
 import { analysisService } from './analysis';
 import { getDeskRuns, saveDeskRun, type DeskNote, type DeskRun } from './editorial-desk-store';
 import { getArticleAnalytics } from './google-analytics';

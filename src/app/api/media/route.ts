@@ -1,3 +1,6 @@
+// TODO: 002 — ../../../../docs/technicalDebt/DT-002-galeria-y-flujos-visuales.md
+// TODO: 015 — ../../../../docs/technicalDebt/DT-015-contratos-de-rutas.md
+
 import { NextResponse } from 'next/server';
 import { discardReasons, getImageFeedback, recordImageEvent, type DiscardReason } from '@/lib/image-feedback';
 import { metricPostId } from '@/lib/model-metrics';

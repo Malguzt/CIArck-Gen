@@ -1,3 +1,5 @@
+// TODO: 005 — ../../docs/technicalDebt/DT-005-adaptador-wordpress.md
+
 import { BlogPost, Comment, MediaItem, WordPressAuthor } from './types';
 import { observePublishedSchedules } from './model-metrics';
 import { TrendItem } from './news';

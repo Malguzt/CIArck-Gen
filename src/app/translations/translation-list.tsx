@@ -1,5 +1,8 @@
 'use client';
 
+// TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
+// TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
+
 import { useEffect, useState } from 'react';
 import { BlogPost, Profile } from '@/lib/types';
 import PublicationDialog from './publication-dialog';

@@ -1,3 +1,6 @@
+// TODO: 003 — ../../docs/technicalDebt/DT-003-grupos-multilingues.md
+// TODO: 004 — ../../docs/technicalDebt/DT-004-publicacion-multiversion.md
+
 import type { BlogPost } from './types';
 import { wordpressService } from './wordpress';
 

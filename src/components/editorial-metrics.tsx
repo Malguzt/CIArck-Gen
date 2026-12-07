@@ -1,3 +1,5 @@
+// TODO: 008 — ../../docs/technicalDebt/DT-008-proyeccion-de-metricas.md
+
 import { getEditorialMetrics, type ModelTask } from '@/lib/model-metrics';
 
 const labels: Record<ModelTask, string> = {

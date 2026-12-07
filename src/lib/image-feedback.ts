@@ -1,3 +1,5 @@
+// TODO: 007 — ../../docs/technicalDebt/DT-007-persistencia-en-archivos.md
+
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 

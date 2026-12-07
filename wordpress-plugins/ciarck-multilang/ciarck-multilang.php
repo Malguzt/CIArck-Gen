@@ -9,6 +9,8 @@
  * Text Domain: ciarck-multilang
  */
 
+// TODO: 013 — ../../docs/technicalDebt/DT-013-plugin-multilingue.md
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }

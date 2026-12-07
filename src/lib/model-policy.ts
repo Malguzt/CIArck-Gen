@@ -1,3 +1,5 @@
+// TODO: 006 — ../../docs/technicalDebt/DT-006-adaptador-openrouter.md
+
 import type { ModelTask } from './model-metrics';
 
 const POLICIES = {

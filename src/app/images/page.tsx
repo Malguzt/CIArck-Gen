@@ -1,5 +1,8 @@
 'use client';
 
+// TODO: 002 — ../../../docs/technicalDebt/DT-002-galeria-y-flujos-visuales.md
+// TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
+
 import { useState, useEffect, useRef } from 'react';
 import { Icons } from '@/components/Icons';
 import { BlogPost, MediaItem } from '@/lib/types';

@@ -1,3 +1,6 @@
+// TODO: 004 — ../../../../docs/technicalDebt/DT-004-publicacion-multiversion.md
+// TODO: 015 — ../../../../docs/technicalDebt/DT-015-contratos-de-rutas.md
+
 import { NextResponse } from 'next/server';
 import { metricPostId, postWorkflowId, recordMetric } from '@/lib/model-metrics';
 import { withPublicationLock } from '@/lib/publication';

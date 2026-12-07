@@ -1,5 +1,7 @@
 'use client';
 
+// TODO: 009 — ../../../docs/technicalDebt/DT-009-ejecucion-del-escritorio.md
+
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { TrafficComparison } from '@/lib/google-analytics';

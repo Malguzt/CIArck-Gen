@@ -1,5 +1,7 @@
 'use client';
 
+// TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Comment } from '@/lib/types';

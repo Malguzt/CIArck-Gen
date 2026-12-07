@@ -1,3 +1,5 @@
+// TODO: 009 — ../../../../docs/technicalDebt/DT-009-ejecucion-del-escritorio.md
+
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { runEditorialDesk } from '@/lib/editorial-desk';

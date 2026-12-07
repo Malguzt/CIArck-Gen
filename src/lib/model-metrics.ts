@@ -1,3 +1,5 @@
+// TODO: 008 — ../../docs/technicalDebt/DT-008-proyeccion-de-metricas.md
+
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';

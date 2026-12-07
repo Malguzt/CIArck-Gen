@@ -1,3 +1,5 @@
+// TODO: 007 — ../../docs/technicalDebt/DT-007-persistencia-en-archivos.md
+
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

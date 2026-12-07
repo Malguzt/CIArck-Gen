@@ -1,3 +1,5 @@
+# TODO: 014 — docs/technicalDebt/DT-014-configuracion-y-empaquetado.md
+
 FROM node:20-alpine
 
 WORKDIR /app

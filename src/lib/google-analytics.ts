@@ -1,3 +1,6 @@
+// TODO: 012 — ../../docs/technicalDebt/DT-012-analitica-y-cobertura.md
+// TODO: 014 — ../../docs/technicalDebt/DT-014-configuracion-y-empaquetado.md
+
 import { createSign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { BlogPost } from './types';

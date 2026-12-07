@@ -1,3 +1,5 @@
+// TODO: 007 — ../../docs/technicalDebt/DT-007-persistencia-en-archivos.md
+
 import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';

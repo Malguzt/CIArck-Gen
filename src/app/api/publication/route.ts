@@ -1,3 +1,5 @@
+// TODO: 004 — ../../../../docs/technicalDebt/DT-004-publicacion-multiversion.md
+
 import { NextResponse } from 'next/server';
 import { metricPostId, postWorkflowId, recordMetric, withModelMetrics } from '@/lib/model-metrics';
 import { openRouterService } from '@/lib/openrouter';
