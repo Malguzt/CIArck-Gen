@@ -2,6 +2,7 @@
 
 // TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
 
+import { startTabTask } from '@/lib/tab-task-status';
 import { useEffect, useState } from 'react';
 import type { BlogPost, Profile, PublicationSuggestion } from '@/lib/types';
 
@@ -72,6 +73,7 @@ export default function PublicationDialog({ post, editors, onUpdate, onClose }: 
             iso = selected.toISOString();
         }
         setBusy(action);
+        const finishTask = action === 'suggest' ? startTabTask() : undefined;
         try {
             const response = await fetch('/api/publication', {
                 method: 'POST',
@@ -91,8 +93,10 @@ export default function PublicationDialog({ post, editors, onUpdate, onClose }: 
             if (action === 'suggest') setSuggestion(data.suggestion);
             else onClose();
         } catch (error) {
+            finishTask?.('failed');
             setError(error instanceof Error ? error.message : 'Could not change the publication date.');
         } finally {
+            finishTask?.();
             setBusy(undefined);
         }
     }

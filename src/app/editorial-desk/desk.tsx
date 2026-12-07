@@ -2,6 +2,7 @@
 
 // TODO: 009 — ../../../docs/technicalDebt/DT-009-ejecucion-del-escritorio.md
 
+import { startTabTask } from '@/lib/tab-task-status';
 import Link from 'next/link';
 import GraderSettings from '@/components/grader-settings';
 import { isGraderKind, rubricCriteria } from '@/lib/grader-types';
@@ -65,6 +66,7 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
         setSelected('');
         setError('');
         setRunning(true);
+        const finishTask = startTabTask();
         try {
             const response = await fetch('/api/editorial-desk', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -74,8 +76,10 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
             if (data.run) setRuns(previous => [data.run, ...previous.filter(run => run.id !== data.run.id)].slice(0, 10));
             if (!response.ok) throw new Error(data.error);
         } catch (error) {
+            finishTask('failed');
             setError(error instanceof Error ? error.message : 'No se pudo completar el análisis.');
         } finally {
+            finishTask();
             setRunning(false);
         }
     }

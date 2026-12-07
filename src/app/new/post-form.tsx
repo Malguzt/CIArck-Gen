@@ -3,6 +3,7 @@
 // TODO: 001 — ../../../docs/technicalDebt/DT-001-orquestacion-del-editor.md
 // TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
 
+import { startTabTask } from '@/lib/tab-task-status';
 import { useState, useEffect } from 'react';
 import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -215,6 +216,7 @@ export default function NewPostForm() {
         setWorkflowId(id);
         setIsLoading(true);
         setError('');
+        const finishTask = startTabTask();
         try {
             const res = await fetch('/api/generate', {
                 method: 'POST',
@@ -233,8 +235,10 @@ export default function NewPostForm() {
             setSelectedExistingPostId(null);
             clearReviewState();
         } catch (err) {
+            finishTask('failed');
             setError('Failed to generate content. Please try again.');
         } finally {
+            finishTask();
             setIsLoading(false);
         }
     };
@@ -244,6 +248,7 @@ export default function NewPostForm() {
         setError('');
         setComparisonResults([]);
         setIsComparing(true);
+        const finishTask = startTabTask();
         try {
             const response = await fetch('/api/models/compare', {
                 method: 'POST',
@@ -253,10 +258,14 @@ export default function NewPostForm() {
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error);
-            setComparisonResults(data.results);
+            const results: ModelComparisonResult[] = data.results;
+            setComparisonResults(results);
+            if (results.some(result => 'error' in result)) finishTask('failed');
         } catch (err) {
+            finishTask('failed');
             setError(err instanceof Error ? err.message : 'Model comparison failed.');
         } finally {
+            finishTask();
             setIsComparing(false);
         }
     };
@@ -299,6 +308,7 @@ export default function NewPostForm() {
         setValidationReport(null);
         setError('');
 
+        const finishTask = startTabTask();
         try {
             const res = await fetch('/api/validate', {
                 method: 'POST',
@@ -311,8 +321,10 @@ export default function NewPostForm() {
             const data = await res.json();
             setValidationReport(data.report);
         } catch (err) {
+            finishTask('failed');
             setError('Failed to validate sources. Try again.');
         } finally {
+            finishTask();
             setIsValidating(false);
         }
     };
@@ -329,12 +341,13 @@ export default function NewPostForm() {
         setIsEditing(true);
         setError('');
         
+        const finishTask = startTabTask();
         try {
             const results: Record<string, string> = {};
             const grades: Record<string, number> = {};
             
             // Call edit API for each editor profile
-            await Promise.all(editors.map(async (editor) => {
+            const attempts = await Promise.allSettled(editors.map(async (editor) => {
                 const res = await fetch('/api/edit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -352,15 +365,23 @@ export default function NewPostForm() {
                     results[editor.name] = data.suggestions;
                     if (typeof data.grade === 'number') grades[editor.name] = data.grade;
                 } else {
-                    results[editor.name] = "Failed to get suggestions from this editor.";
+                    throw new Error("Failed to get suggestions from this editor.");
                 }
             }));
             
+            attempts.forEach((attempt, index) => {
+                if (attempt.status === 'rejected') {
+                    results[editors[index].name] = 'Failed to get suggestions from this editor.';
+                    finishTask('failed');
+                }
+            });
             setEditorSuggestions(results);
             setEditorGrades(grades);
         } catch (err) {
+            finishTask('failed');
             setError('Failed to request editing. Try again.');
         } finally {
+            finishTask();
             setIsEditing(false);
         }
     };
@@ -372,6 +393,7 @@ export default function NewPostForm() {
         setError('');
         const previousContent = generatedContent.content;
         
+        const finishTask = startTabTask();
         try {
             const res = await fetch('/api/revise', {
                 method: 'POST',
@@ -400,8 +422,10 @@ export default function NewPostForm() {
             setShowRevisionDiff(true);
             // Optionally, we could clear editor suggestions here, but keeping them might be useful for reference.
         } catch (err) {
+            finishTask('failed');
             setError('Failed to request revision from the original writer. Try again.');
         } finally {
+            finishTask();
             setIsRevising(false);
         }
     };

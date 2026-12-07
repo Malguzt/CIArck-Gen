@@ -3,6 +3,7 @@
 // TODO: 002 — ../../../docs/technicalDebt/DT-002-galeria-y-flujos-visuales.md
 // TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
 
+import { startTabTask } from '@/lib/tab-task-status';
 import { useState, useEffect, useRef } from 'react';
 import GradePanel, { GradeResult } from '@/components/grade-panel';
 import type { ArtifactGrade, GradeInput } from '@/lib/grader-types';
@@ -224,6 +225,7 @@ export default function ImagesPage() {
 
         setIsGeneratingPrompt(true);
         setError('');
+        const finishTask = startTabTask();
         try {
             const res = await fetch('/api/images/generate-prompt', {
                 method: 'POST',
@@ -234,8 +236,10 @@ export default function ImagesPage() {
             if (data.error) throw new Error(data.error);
             setGeneratedPrompt(data.prompt);
         } catch (err: any) {
+            finishTask('failed');
             setError(err.message || 'Failed to generate prompt');
         } finally {
+            finishTask();
             setIsGeneratingPrompt(false);
         }
     };
@@ -245,6 +249,7 @@ export default function ImagesPage() {
 
         setIsGeneratingImage(true);
         setError('');
+        const finishTask = startTabTask();
         try {
             const res = await fetch('/api/images/generate', {
                 method: 'POST',
@@ -274,8 +279,10 @@ export default function ImagesPage() {
                 }
             }
         } catch (err: any) {
+            finishTask('failed');
             setError(err.message || 'Failed to generate image');
         } finally {
+            finishTask();
             setIsGeneratingImage(false);
         }
     };
@@ -293,6 +300,7 @@ export default function ImagesPage() {
 
         setIsTranslating(true);
         setError('');
+        const finishTask = startTabTask();
         try {
             // 1. Describe
             const descRes = await fetch('/api/images/describe', {
@@ -366,8 +374,10 @@ export default function ImagesPage() {
             setTranslatePickerMedia(null);
             setSelectedTranslateLangs([]);
         } catch (err: any) {
+            finishTask('failed');
             setError(err.message || 'Failed to translate image');
         } finally {
+            finishTask();
             setIsTranslating(false);
         }
     };

@@ -1,5 +1,6 @@
 'use client';
 
+import { startTabTask } from '@/lib/tab-task-status';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GradePanel from '@/components/grade-panel';
@@ -54,6 +55,7 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
     async function generate() {
         setBusy(true);
         setError('');
+        const finishTask = startTabTask();
         try {
             const response = await fetch('/api/editorial-headlines', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -70,8 +72,10 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
                 // Keep the selection available in memory.
             }
         } catch (error) {
+            finishTask('failed');
             setError(error instanceof Error ? error.message : 'No se pudieron generar titulares.');
         } finally {
+            finishTask();
             setBusy(false);
         }
     }

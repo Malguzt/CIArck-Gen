@@ -3,6 +3,7 @@
 // TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
 // TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
 
+import { startTabTask } from '@/lib/tab-task-status';
 import { useEffect, useState } from 'react';
 import { BlogPost, Profile } from '@/lib/types';
 import PublicationDialog from './publication-dialog';
@@ -148,6 +149,7 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
     const handleGenerateTranslations = async (originalPost: BlogPost, targetLanguages: string[]) => {
         setTranslatingId(`${originalPost.id}-${targetLanguages.length === 1 ? targetLanguages[0] : 'all'}`);
         setError(null);
+        const finishTask = startTabTask();
         try {
             const results = await Promise.allSettled(targetLanguages.map(async (targetLang): Promise<PreviewData> => {
                 const response = await fetch('/api/translate', {
@@ -186,8 +188,15 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
             });
             setSelectedProfileId(profiles.find(profile => profile.wordpressAuthorId && profile.wordpressAuthorId === originalPost.authorId)?.id ?? '');
             setPreviews(successful);
-            if (failures.length) setError(failures.join(' · '));
+            if (failures.length) {
+                finishTask('failed');
+                setError(failures.join(' · '));
+            }
+        } catch (error) {
+            finishTask('failed');
+            setError(error instanceof Error ? error.message : 'No se pudo completar la traducción.');
         } finally {
+            finishTask();
             setTranslatingId(null);
         }
     };

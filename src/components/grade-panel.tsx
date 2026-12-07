@@ -1,5 +1,6 @@
 'use client';
 
+import { startTabTask } from '@/lib/tab-task-status';
 import { useEffect, useState } from 'react';
 import { rubricCriteria, type ArtifactGrade, type GradeInput } from '@/lib/grader-types';
 
@@ -65,6 +66,7 @@ export default function GradePanel({ input }: { input: GradeInput }) {
 
     useEffect(() => {
         const controller = new AbortController();
+        const finishTask = startTabTask();
         async function evaluate() {
             try {
                 const response = await fetch('/api/grades', {
@@ -72,13 +74,22 @@ export default function GradePanel({ input }: { input: GradeInput }) {
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error);
-                if (!controller.signal.aborted) setResult({ body, grade: result.grade });
+                if (!controller.signal.aborted) {
+                    setResult({ body, grade: result.grade });
+                    finishTask();
+                }
             } catch (error) {
-                if (!controller.signal.aborted) setResult({ body, error: error instanceof Error ? error.message : 'Evaluación no disponible.' });
+                if (!controller.signal.aborted) {
+                    setResult({ body, error: error instanceof Error ? error.message : 'Evaluación no disponible.' });
+                    finishTask('failed');
+                }
             }
         }
         void evaluate();
-        return () => controller.abort();
+        return () => {
+            controller.abort();
+            finishTask('cancelled');
+        };
     }, [body, retry]);
 
     if (result?.body !== body) {
