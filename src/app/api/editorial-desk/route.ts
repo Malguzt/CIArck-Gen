@@ -36,6 +36,10 @@ export async function PATCH(req: Request) {
 
 export async function POST(req: Request) {
     const body = await req.json().catch(() => null);
+    if (body?.userNotes !== undefined && typeof body.userNotes !== 'string') {
+        return NextResponse.json({ error: 'Las notas del análisis deben ser texto.' }, { status: 400 });
+    }
+    const userNotes = body?.userNotes?.trim() ? body.userNotes : undefined;
     const profiles = await profilesService.getProfiles();
     const editor = profiles.find(profile => /editor/i.test(profile.role) && profile.id === body?.editorId);
     const writers = profiles.filter(profile => !/editor/i.test(profile.role));
@@ -45,7 +49,7 @@ export async function POST(req: Request) {
     if (activeRun) return NextResponse.json({ error: 'Ya hay un análisis en curso.' }, { status: 409 });
 
     const run: DeskRun = {
-        id: randomUUID(), editorId: editor.id, editorName: editor.name, startedAt: new Date().toISOString(), status: 'gathering', notes: [],
+        id: randomUUID(), editorId: editor.id, editorName: editor.name, startedAt: new Date().toISOString(), status: 'gathering', notes: [], userNotes,
     };
     activeRun = run.id;
     try {

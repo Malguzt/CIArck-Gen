@@ -47,6 +47,7 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
     const [running, setRunning] = useState(false);
     const [applyingMemories, setApplyingMemories] = useState(false);
     const [error, setError] = useState('');
+    const [userNotes, setUserNotes] = useState('');
     const report = runs.find(run => run.id === selected) ?? runs[0];
     const conversations = new Map(report?.conversations?.map(conversation => [conversation.writerId, conversation]));
     const learned = new Set(report?.conversations?.filter(conversation =>
@@ -74,11 +75,12 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
         try {
             const response = await fetch('/api/editorial-desk', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ editorId }),
+                body: JSON.stringify({ editorId, userNotes }),
             });
             const data = await response.json();
             if (data.run) setRuns(previous => [data.run, ...previous.filter(run => run.id !== data.run.id)].slice(0, 10));
             if (!response.ok) throw new Error(data.error);
+            setUserNotes('');
         } catch (error) {
             finishTask('failed');
             setError(error instanceof Error ? error.message : 'No se pudo completar el análisis.');
@@ -116,6 +118,11 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                 <p className="text-neutral-400">Reúne las métricas del blog y de los modelos para orientar la próxima ronda editorial.</p>
             </header>
             <section className={panel}>
+                <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-white">Notas y recomendaciones para este análisis</span>
+                    <textarea className={`${field} block w-full resize-y disabled:text-neutral-400`} rows={6}
+                        value={userNotes} disabled={running} onChange={event => setUserNotes(event.target.value)} />
+                </label>
                 <div className="flex flex-wrap items-center gap-3">
                     <select className={field} aria-label="Editora" value={editorId} disabled={running}
                         onChange={event => setEditorId(event.target.value)}>
@@ -154,6 +161,12 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
                     <section className={panel}>
                         <h3 className="text-xl font-semibold text-white">Notas de la editora</h3>
                         {report.error && <p className="text-sm text-amber-200">{report.error}</p>}
+                        {report.userNotes && (
+                            <details className="text-sm text-neutral-300">
+                                <summary className="cursor-pointer">Notas y recomendaciones enviadas</summary>
+                                <p className="mt-2 whitespace-pre-wrap break-words">{report.userNotes}</p>
+                            </details>
+                        )}
                         {report.coverage && (
                             <details className="text-sm text-neutral-300">
                                 <summary className="cursor-pointer">Datos que pudo consultar</summary>

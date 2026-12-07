@@ -175,6 +175,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
             criteria: criteria.map(item => ({ key: item.key, score: item.score, evidence: item.evidence.slice(0, 200), adjustment: item.adjustment.slice(0, 200) })),
         }));
     const overview = {
+        userNotes: run.userNotes,
         coverage: run.coverage,
         editorialWorkflow,
         headlineFlow: run.headlineFlow,
@@ -222,6 +223,7 @@ export async function runEditorialDesk(run: DeskRun, editor: Profile, writers: P
     };
 
     const plan = await openRouterService.thinkAsEditor(editor, `
+Usa userNotes como aportes del usuario para este análisis. Atiende sus prioridades y recomendaciones al decidir qué examinar. Distingue sus observaciones e hipótesis de las métricas verificadas.
 Primero identifica hallazgos y anota mejoras sobre línea editorial, blog, sistema e imágenes. Prioriza la línea editorial.
 Revisa el flujo completo de editorialWorkflow y sus traspasos, desde encontrar temas hasta aprender después de publicar. Puedes proponer mejoras fuera de estas etapas, por ejemplo coordinación, costos, instrumentos o criterios de decisión. Usa las métricas por tarea como historial de intentos, no como un embudo ni como tiempos completos del equipo. Si una señal falta, identifica qué medir en vez de atribuirle una causa.
 Relaciona los criterios débiles y los hallazgos críticos con las reescrituras de revisionExamples. Distingue las reescrituras iniciadas desde el grader de otras revisiones. Las evaluaciones con referencia published:version son versiones publicadas y las referencias published:group son notas independientes del conjunto. Una propuesta de reescritura de un publicado permanece privada. Usa los modelos efectivos y los intentos, costos y tiempos registrados. Una diferencia de notas solo es comparable cuando coincide el modelo evaluador y la versión de rúbrica; no equivale a causalidad. Una evaluación posterior ausente queda pendiente.
@@ -263,8 +265,9 @@ Devuelve {"notes":[{"area":"editorial|blog|sistema|imagenes","finding":"hallazgo
         }));
     };
     const result = await openRouterService.thinkAsEditor(editor, `
+Retoma los aportes de overview.userNotes al cerrar el informe. Indica qué conclusiones o acciones se desprenden de ellos y qué queda por comprobar, cuando corresponda.
 Cierra tu análisis, revisa las notas provisionales con las relecturas y conserva las mejoras visuales verificables cuando haya evidencia. Si la portada y los resultados de GA4 cambian juntos, propón una prueba en lugar de atribuir causalidad. Celebra un cierre editorial: un mensaje al equipo y una indicación personalizada para cada escritor.
-Usa el profileId exacto de cada escritor. Da un cambio accionable de redacción para su próximo borrador. Si no hay evidencia atribuible, propón un experimento explícito para su especialidad en vez de inventar desempeño.
+Usa el profileId exacto de cada escritor. El feedback abre una conversación individual: empieza por la recomendación y omite saludos, nombres y firmas. Da un cambio accionable de redacción para su próximo borrador. Si no hay evidencia atribuible, propón un experimento explícito para su especialidad en vez de inventar desempeño.
 Evalúa tus propios criterios a partir de las lecciones anteriores y la evidencia actual. Propón hasta tres ajustes a cómo priorizas, verificas o ponderas señales. Cada ajuste debe tener evidencia y una comprobación para una siguiente revisión. Revisa las hipótesis anteriores cuando exista evidencia comparable. Si falta evidencia, deja explícita la incertidumbre. No deduzcas causalidad ni des por aplicados cambios al blog.
 Incluye processImprovements con hasta seis propuestas priorizadas sobre el flujo editorial, en distintas etapas cuando la evidencia lo permita. Para cada propuesta indica etapa o traspaso, prioridad (alta, media o baja), evidencia o hipótesis explícita, cambio concreto y cómo comprobar su resultado. Puedes proponer sumar, quitar o simplificar pasos. Si hubo propuestas anteriores, retómalas solo cuando haya nueva evidencia o una comprobación pendiente relevante. No afirmes que ya se aplicaron.
 Puedes calibrar hasta dos rúbricas si encuentras una discrepancia recurrente con decisiones humanas registradas. Por cada ajuste indica kind, criterion, delta de +1 o -1, al menos dos gradeIds distintos del mismo tipo y versión vigente con decisión humana, y el motivo. Devuelve graderAdjustments vacío si la evidencia no alcanza. Conserva criterios y verificaciones críticas.

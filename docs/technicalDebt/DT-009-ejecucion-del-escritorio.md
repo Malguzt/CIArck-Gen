@@ -9,7 +9,7 @@ x-ciarck-debt-status: "open"
 
 ## Estado actual
 
-Abierta con avance parcial. El informe completo se guarda antes de actualizar memorias y registra cada intervención y la reflexión de cada participante. Un informe guardado permite retomar una conversación sin volver a generar las intervenciones o reflexiones persistidas. La coordinación de análisis y memoria sigue en el proceso de la solicitud. Persiste el riesgo de interrupción entre escrituras de archivos y sigue pendiente la exclusión compartida entre instancias.
+Abierta con avance parcial. Las notas del usuario se conservan desde el primer guardado del informe. El informe completo se guarda antes de actualizar memorias y registra cada intervención y la reflexión de cada participante. Un informe guardado permite retomar una conversación sin volver a generar las intervenciones o reflexiones persistidas. La coordinación de análisis y memoria sigue en el proceso de la solicitud. Persiste el riesgo de interrupción entre escrituras de archivos y sigue pendiente la exclusión compartida entre instancias.
 
 ## Deuda observada
 
