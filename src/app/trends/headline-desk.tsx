@@ -13,6 +13,8 @@ type Headline = {
 };
 
 const undated = 'undated';
+const dayButton = 'rounded-lg border border-neutral-600 bg-neutral-700 px-3 py-2 text-sm font-medium text-white enabled:hover:bg-neutral-600 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-400';
+const daySelect = 'min-w-0 rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-2 text-sm text-white [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-sky-400';
 const dayFormatter = new Intl.DateTimeFormat('es-CL', {
     dateStyle: 'full', timeZone: 'UTC',
 });
@@ -88,7 +90,7 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
                     <label className="space-y-1 text-sm text-neutral-300">
                         <span>Editora</span>
                         <select value={editorId} disabled={busy} onChange={event => setEditorId(event.target.value)}
-                            className="block w-full rounded-lg bg-neutral-800 p-2">
+                            className="block w-full rounded-lg border border-neutral-600 bg-neutral-800 p-2 text-white [color-scheme:dark] disabled:text-neutral-400">
                             {!editors.length && <option value="">Sin perfil de editora</option>}
                             {editors.map(editor => <option key={editor.id} value={editor.id}>{editor.name}</option>)}
                         </select>
@@ -97,7 +99,7 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
                         <span>Enfoque opcional</span>
                         <input value={focus} maxLength={600} disabled={busy} onChange={event => setFocus(event.target.value)}
                             placeholder="Ej. Ideas prácticas para quienes trabajan viajando"
-                            className="block w-full rounded-lg bg-neutral-800 p-2" />
+                            className="block w-full rounded-lg border border-neutral-600 bg-neutral-800 p-2 text-white placeholder:text-neutral-400" />
                     </label>
                 </div>
                 <button disabled={busy || !editorId} type="submit"
@@ -127,13 +129,13 @@ export default function HeadlineDesk({ editors }: { editors: { id: string; name:
                         <nav aria-label="Días sugeridos" className="space-y-2 rounded-xl border border-neutral-800 p-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 <button type="button" disabled={dayIndex <= 0} onClick={() => setSelectedDay(days[dayIndex - 1])}
-                                    className="rounded-lg bg-neutral-800 px-3 py-2 text-sm disabled:opacity-40">Anterior</button>
+                                    className={dayButton}>Anterior</button>
                                 <select aria-label="Día sugerido para publicar" value={activeDay}
-                                    onChange={event => setSelectedDay(event.target.value)} className="min-w-0 rounded-lg bg-neutral-800 p-2 text-sm">
+                                    onChange={event => setSelectedDay(event.target.value)} className={daySelect}>
                                     {days.map(day => <option key={day} value={day}>{dayLabel(day)} · {groups.get(day)?.length}</option>)}
                                 </select>
                                 <button type="button" disabled={dayIndex >= days.length - 1} onClick={() => setSelectedDay(days[dayIndex + 1])}
-                                    className="rounded-lg bg-neutral-800 px-3 py-2 text-sm disabled:opacity-40">Siguiente</button>
+                                    className={dayButton}>Siguiente</button>
                             </div>
                             <p className="text-xs text-neutral-400" aria-live="polite">
                                 {dayHeadlines.length} {dayHeadlines.length === 1 ? 'propuesta' : 'propuestas'} · {dayLabel(activeDay)}
