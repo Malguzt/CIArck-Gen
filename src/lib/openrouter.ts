@@ -51,6 +51,7 @@ export class OpenRouterService {
                     body: JSON.stringify({
                         model,
                         messages,
+                        provider: { data_collection: 'allow', ...(model.endsWith(':nitro') ? {} : { sort: 'price' }) },
                         ...(task === 'image' && { modalities: imageModalities }),
                         ...((task === 'editorialDesk' || task === 'memoryCondensation') && { max_tokens: 4500 }),
                     }),

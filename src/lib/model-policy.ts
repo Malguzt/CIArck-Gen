@@ -32,7 +32,7 @@ export interface CatalogModel {
         input_modalities: string[];
         output_modalities: string[];
     };
-    pricing: { prompt: string; completion: string };
+    pricing?: { prompt?: string; completion?: string; request?: string; image?: string; output_image?: string };
 }
 
 const CATALOG_TTL_MS = 60 * 60 * 1000;
@@ -79,12 +79,53 @@ export function supportsTask(model: CatalogModel, task: ModelTask): boolean {
     return true;
 }
 
+function listedRate(value: string | undefined): number {
+    if (typeof value !== 'string' || !value.trim()) return Infinity;
+    const rate = Number(value);
+    return Number.isFinite(rate) && rate >= 0 ? rate : Infinity;
+}
+
+export function estimatedModelPrice(model: CatalogModel, task: ModelTask): number {
+    if (model.id.endsWith(':free')) return 0;
+    if (model.id.startsWith('openrouter/')) return Infinity;
+    const { prompt, completion, request, image, output_image } = model.pricing ?? {};
+    const perRequest = request === undefined ? 0 : listedRate(request);
+    if (task === 'image') {
+        const imageRate = listedRate(output_image ?? image);
+        return imageRate + perRequest + (prompt === undefined ? 0 : listedRate(prompt) * 1000);
+    }
+    const imageInput = task === 'imageDescription' || task === 'imageGrading';
+    const imageRate = imageInput && image !== undefined ? listedRate(image) : 0;
+    return perRequest + listedRate(prompt) * 1000 + listedRate(completion) * 1000 + imageRate;
+}
+
 export async function resolveModels(task: ModelTask, requested?: string, models?: CatalogModel[] | null): Promise<string[]> {
-    const candidates = configuredModels(task, requested);
+    const configured = configuredModels(task);
     const catalog = models === undefined ? await getModelCatalog().catch(() => null) : models;
-    if (!catalog) return candidates;
-    return candidates.filter(id => {
-        const model = catalog.find(item => item.id === id) ?? catalog.find(item => item.id === id.replace(/:(nitro|floor|online)$/, ''));
-        return model && supportsTask({ ...model, id }, task);
-    });
+    if (!catalog) {
+        return [...new Set([requested, ...configured.filter(id => id.endsWith(':free')), ...configured]
+            .filter((id): id is string => Boolean(id)))];
+    }
+
+    const byId = new Map(catalog.map(model => [model.id, model]));
+    const eligible = (id: string) => {
+        const model = byId.get(id) ?? byId.get(id.replace(/:(nitro|floor|online)$/, ''));
+        return model && supportsTask({ ...model, id }, task) ? model : undefined;
+    };
+    const rank = (id: string) => {
+        const model = eligible(id);
+        if (!model || id.endsWith(':nitro')) return Infinity;
+        return estimatedModelPrice(model, task);
+    };
+    const inexpensive = catalog.filter(model => supportsTask(model, task) && !configured.includes(model.id))
+        .map(model => ({ id: model.id, price: estimatedModelPrice(model, task) }))
+        .filter(model => Number.isFinite(model.price))
+        .sort((first, second) => first.price - second.price);
+    const cheapIds = [
+        ...inexpensive.filter(model => model.price === 0).slice(0, 2),
+        ...inexpensive.filter(model => model.price > 0).slice(0, 2),
+    ].map(model => model.id);
+    const ordered = [...configured.filter(id => eligible(id)), ...cheapIds]
+        .sort((first, second) => rank(first) - rank(second) || 0);
+    return [...new Set(requested && eligible(requested) ? [requested, ...ordered] : ordered)];
 }

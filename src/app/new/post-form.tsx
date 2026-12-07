@@ -91,12 +91,12 @@ export default function NewPostForm() {
     const [pendingWordPressAuthor, setPendingWordPressAuthor] = useState<{ profileId: string; id: number }>();
     const [isLinkingAuthor, setIsLinkingAuthor] = useState(false);
     const [profiles, setProfiles] = useState<Profile[]>([]);
-    const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string }[]>([]);
+    const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string; free?: boolean }[]>([]);
     const [preferredIds, setPreferredIds] = useState<string[]>([]);
     const [recommendations, setRecommendations] = useState<{
         id: string; samples: number; quality: number; averageCost: number;
     }[]>([]);
-    const recommendedIds = [...new Set([...recommendations.map(item => item.id), ...preferredIds])];
+    const recommendedIds = [...new Set([...preferredIds, ...recommendations.map(item => item.id)])];
     const [isLoadingModels, setIsLoadingModels] = useState(false);
     const [modelSearch, setModelSearch] = useState('');
     const [comparisonModel, setComparisonModel] = useState('');
@@ -618,16 +618,16 @@ export default function NewPostForm() {
                                 value={model}
                                 onChange={(e) => setModel(e.target.value)}
                             >
-                                <option value="">{isLoadingModels ? 'Loading models…' : 'Configured default'}</option>
+                                <option value="">{isLoadingModels ? 'Loading models…' : 'Automatic · free and low cost first'}</option>
                                 
                                 {recommendedIds.length > 0 && (
-                                    <optgroup label="Recommended models">
+                                    <optgroup label="Preferred and recommended models">
                                         {recommendedIds.map(id => {
                                             const m = fetchedModels.find(item => item.id === id);
                                             const stats = recommendations.find(item => item.id === id);
                                             return m ? (
                                                 <option key={id} value={id}>
-                                                    {stats ? `${m.name} · ${stats.quality.toFixed(1)}/10 · $${stats.averageCost.toFixed(4)}/post · n=${stats.samples}` : m.name}
+                                                    {stats ? `${m.name} · ${stats.quality.toFixed(1)}/10 · $${stats.averageCost.toFixed(4)}/post · n=${stats.samples}` : m.name}{m.free ? ' · Free' : ''}
                                                 </option>
                                             ) : null;
                                         })}
@@ -641,7 +641,7 @@ export default function NewPostForm() {
                                         .sort((a, b) => Number(b.id === model) - Number(a.id === model))
                                         .slice(0, modelSearch ? 100 : 20) // Show limited unless searching
                                         .map(m => (
-                                            <option key={m.id} value={m.id}>{m.name}</option>
+                                            <option key={m.id} value={m.id}>{m.name}{m.free ? ' · Free' : ''}</option>
                                         ))
                                     }
                                 </optgroup>
