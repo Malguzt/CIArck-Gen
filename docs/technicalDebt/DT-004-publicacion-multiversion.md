@@ -9,7 +9,9 @@ x-ciarck-debt-status: "open"
 
 ## Estado actual
 
-Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
+Abierta con avance parcial.
+
+El guardado de contenido de una versión usa una única escritura sobre su ID. La coordinación y reconciliación de las escrituras de grupo siguen pendientes.
 
 ## Deuda observada
 

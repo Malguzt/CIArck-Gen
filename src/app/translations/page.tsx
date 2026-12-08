@@ -4,13 +4,15 @@ import TranslationsList from './translation-list';
 
 export const revalidate = 0; // Disable static caching for this page
 
-export default async function TranslationsPage({ searchParams }: { searchParams: Promise<{ postId?: string }> }) {
-    const initialScheduleId = metricPostId((await searchParams).postId);
+export default async function TranslationsPage({ searchParams }: { searchParams: Promise<{ postId?: string; languagePostId?: string }> }) {
+    const params = await searchParams;
+    const initialScheduleId = metricPostId(params.postId);
+    const requestedId = metricPostId(params.languagePostId) ?? initialScheduleId;
     // Fetch all posts — the CIArck Multilang plugin exposes lang & translations fields.
     // We fetch a larger batch to build the translations matrix.
     const allPosts = await wordpressService.getPosts();
-    if (initialScheduleId && !allPosts.some(post => post.id === initialScheduleId)) {
-        const requested = await wordpressService.getPost(initialScheduleId).catch(() => null);
+    if (requestedId && !allPosts.some(post => post.id === requestedId)) {
+        const requested = await wordpressService.getPost(requestedId).catch(() => null);
         if (requested) allPosts.unshift(requested);
     }
 

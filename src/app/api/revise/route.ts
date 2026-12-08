@@ -4,6 +4,7 @@ import { getGraderState } from '@/lib/grader-store';
 import { learnProfileMemory } from '@/lib/profile-memory';
 import { contentHash, metricPostId, postWorkflowId, recordMetric, withModelMetrics } from '@/lib/model-metrics';
 import { openRouterService } from '@/lib/openrouter';
+import { wordpressService } from '@/lib/wordpress';
 import { profilesService } from '@/lib/profiles';
 
 export async function POST(req: Request) {
@@ -19,6 +20,11 @@ export async function POST(req: Request) {
         if (!profile) return NextResponse.json({ error: 'Writer profile not found.' }, { status: 404 });
 
         const postId = metricPostId(body.postId);
+        if (body.postId != null && !postId) return NextResponse.json({ error: 'Entrada inválida.' }, { status: 400 });
+        const post = postId ? await wordpressService.getPost(postId) : undefined;
+        if (post && !post.lang?.trim()) {
+            return NextResponse.json({ error: 'Asigna un idioma en Traducciones antes de corregir esta versión.' }, { status: 409 });
+        }
         const workflowId = postWorkflowId(body.workflowId, postId);
         const scope = { workflowId, postId, revisionId: randomUUID(), model: undefined as string | undefined };
         const beforeHash = contentHash(content);
@@ -36,7 +42,7 @@ export async function POST(req: Request) {
         }
 
         const result = await withModelMetrics(scope, () =>
-            openRouterService.reviseContent(profile, content, validationReport || {}, suggestions));
+            openRouterService.reviseContent(profile, content, validationReport || {}, suggestions, post?.lang));
         recordMetric({
             kind: 'revision', ...scope, profileId, beforeHash, afterHash: contentHash(result.revisedContent),
             gradeId: grade?.id, reason: grade ? 'grader' : 'editorial',
@@ -46,6 +52,6 @@ export async function POST(req: Request) {
         return NextResponse.json({ revisedContent: result.revisedContent, revisionId: scope.revisionId, workflowId });
     } catch (error: unknown) {
         console.error('Revision API Error:', error);
-        return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to process writer revision' }, { status: 500 });
+        return NextResponse.json({ error: 'No se pudo completar la reescritura.' }, { status: 502 });
     }
 }

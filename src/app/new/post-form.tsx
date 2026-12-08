@@ -4,7 +4,8 @@
 // TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
 
 import { startTabTask } from '@/lib/tab-task-status';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { attachChatDraft, shareChatSelection } from '@/lib/editorial-chat-client';
 import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -81,6 +82,8 @@ export default function NewPostForm() {
     const searchParams = useSearchParams();
     const sourceHeadline = searchParams.get('headline');
     const sourceTopic = searchParams.get('topic');
+    const requestedPost = searchParams.get('postId');
+    const requestedPostId = requestedPost && /^[1-9]\d*$/.test(requestedPost) ? Number(requestedPost) : undefined;
     useEffect(() => {
         if (sourceHeadline && sourceTopic) {
             void fetch('/api/editorial-events', {
@@ -92,10 +95,15 @@ export default function NewPostForm() {
     const router = useRouter();
 
     const [topic, setTopic] = useState(searchParams.get('topic') || '');
-    const [context, setContext] = useState(searchParams.get('context') || '');
-    const [mode, setMode] = useState<'new' | 'existing'>('new');
+    const [context] = useState(searchParams.get('context') || '');
+    const [mode, setMode] = useState<'new' | 'existing'>(requestedPostId ? 'existing' : 'new');
     const [existingPosts, setExistingPosts] = useState<BlogPost[]>([]);
-    const [selectedExistingPostId, setSelectedExistingPostId] = useState<number | null>(null);
+    const [activeVersion, setActiveVersion] = useState<BlogPost>();
+    const [postChoice, setPostChoice] = useState<number | null>(requestedPostId ?? null);
+    const [versionAttempt, setVersionAttempt] = useState(0);
+    const [failedVersion, setFailedVersion] = useState<number>();
+    const selectedExistingPostId = activeVersion?.id;
+    const loadingVersion = Boolean(requestedPostId && requestedPostId !== selectedExistingPostId && requestedPostId !== failedVersion);
     const [workflowId, setWorkflowId] = useState<string>();
     const [model, setModel] = useState('');
     const [profileId, setProfileId] = useState('');
@@ -138,79 +146,112 @@ export default function NewPostForm() {
     const [showRevisionDiff, setShowRevisionDiff] = useState(true);
     
     const [error, setError] = useState('');
+    const [savedVersionId, setSavedVersionId] = useState<number>();
 
-    const clearReviewState = () => {
+    const clearReviewState = useCallback(() => {
         setValidationReport(null);
         setEditorSuggestions({});
         setEditorGrades({});
         setRevisionDiff(null);
         setShowRevisionDiff(false);
-    };
-
-    const loadExistingPostInEditor = (postId: number) => {
-        const existing = existingPosts.find(p => p.id === postId);
-        if (!existing) return;
-        setWorkflowId(undefined);
-        setDraftGradeInput(undefined);
-        setCreditedProfileId(existing.authorId ? profiles.find(profile => profile.wordpressAuthorId === existing.authorId)?.id : undefined);
-        setSelectedExistingPostId(postId);
-        setGeneratedContent({ title: existing.title, content: existing.content });
-        clearReviewState();
-        setError('');
-    };
+    }, []);
 
     useEffect(() => {
-        // Fetch profiles and suggestions on mount
-        const loadInitialData = async () => {
+        if (!requestedPostId) return;
+        const controller = new AbortController();
+        async function loadVersion() {
             try {
-                const resProfiles = await fetch('/api/profiles');
-                const dataProfiles = await resProfiles.json();
-                if (Array.isArray(dataProfiles)) {
-                    setProfiles(dataProfiles);
-                    if (dataProfiles.length > 0 && !profileId) setProfileId(dataProfiles[0].id);
-                }
-
-                // Fetch existing posts for edit mode
-                const resPosts = await fetch('/api/posts');
-                const dataPosts = await resPosts.json();
-                if (Array.isArray(dataPosts)) {
-                    setExistingPosts(dataPosts);
-                }
-
-                // Fetch suggestions
-                setIsLoadingSuggestions(true);
-                const resSuggestions = await fetch(`/api/suggestions?topic=${encodeURIComponent(topic)}&context=${encodeURIComponent(context)}`);
-                const dataSuggestions = await resSuggestions.json();
-                if (dataSuggestions?.suggestions) {
-                    setSuggestions(dataSuggestions.suggestions);
-                    if (Array.isArray(dataSuggestions.suggestions) && dataSuggestions.suggestions.length) {
-                        const proposals = dataSuggestions.suggestions.map((item: ScoredSuggestion, index: number) => `${index + 1}. ${item.title}`);
-                        const recentTitles = Array.isArray(dataPosts) ? dataPosts.filter((post: BlogPost) => post.status === 'publish')
-                            .slice(0, 30).map((post: BlogPost) => post.title).join('\n') : '';
-                        setIdeasGradeInput({ kind: 'topics', artifact: proposals.join('\n'), brief: topic || 'Blog de viajes y trabajo remoto',
-                            source: recentTitles, reference: 'Sugerencias de títulos' });
-                    }
-                }
-
-                // Fetch models
-                setIsLoadingModels(true);
-                const resModels = await fetch('/api/models');
-                const dataModels = await resModels.json();
-                if (dataModels?.models) {
-                    setFetchedModels(dataModels.models);
-                    setPreferredIds(dataModels.preferredIds || []);
-                    setRecommendations(dataModels.recommendations || []);
-                }
-            } catch (err) {
-                console.error("Failed to load initial data", err);
-            } finally {
-                setIsLoadingSuggestions(false);
-                setIsLoadingModels(false);
+                const response = await fetch(`/api/posts?postId=${requestedPostId}`, { signal: controller.signal });
+                const post = await response.json();
+                if (!response.ok || post.id !== requestedPostId) throw new Error(post.error ?? 'No se pudo cargar la versión.');
+                if (controller.signal.aborted) return;
+                setMode('existing');
+                setActiveVersion(post);
+                setSavedVersionId(undefined);
+                setPostChoice(post.id);
+                setGeneratedContent({ title: post.title, content: post.content });
+                setComparisonResults([]);
+                setWorkflowId(undefined);
+                setDraftGradeInput(undefined);
+                setCreditedProfileId(undefined);
+                setError('');
+                clearReviewState();
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                setFailedVersion(requestedPostId);
+                setError(error instanceof Error ? error.message : 'No se pudo cargar la versión.');
             }
-        };
+        }
+        void loadVersion();
+        return () => controller.abort();
+    }, [requestedPostId, clearReviewState, versionAttempt]);
 
-        loadInitialData();
+    const initialPrompt = useRef({ topic, context });
+    const writingToolsReady = useRef(false);
+    const recentPosts = useRef<BlogPost[]>([]);
+    useEffect(() => {
+        const controller = new AbortController();
+        async function loadEditorData() {
+            const read = async (url: string) => {
+                const response = await fetch(url, { signal: controller.signal });
+                return response.ok ? response.json() : undefined;
+            };
+            const [loadedProfiles, posts] = await Promise.allSettled([read('/api/profiles'), read('/api/posts')]);
+            if (controller.signal.aborted) return;
+            if (loadedProfiles.status === 'fulfilled' && Array.isArray(loadedProfiles.value)) {
+                setProfiles(loadedProfiles.value);
+                setProfileId(current => current || loadedProfiles.value[0]?.id || '');
+            }
+            if (posts.status === 'fulfilled' && Array.isArray(posts.value)) {
+                recentPosts.current = posts.value;
+                setExistingPosts(posts.value);
+            }
+        }
+        void loadEditorData();
+        return () => controller.abort();
     }, []);
+
+    useEffect(() => {
+        if (mode !== 'new' || writingToolsReady.current) return;
+        const controller = new AbortController();
+        const { topic: idea, context: brief } = initialPrompt.current;
+        async function loadWritingTools() {
+            const read = async (url: string) => {
+                const response = await fetch(url, { signal: controller.signal });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            };
+            const [ideas, catalog] = await Promise.allSettled([
+                read(`/api/suggestions?topic=${encodeURIComponent(idea)}&context=${encodeURIComponent(brief)}`),
+                read('/api/models'),
+            ]);
+            if (controller.signal.aborted) return;
+            if (ideas.status === 'fulfilled' && Array.isArray(ideas.value?.suggestions)) {
+                const items: ScoredSuggestion[] = ideas.value.suggestions;
+                setSuggestions(items);
+                if (items.length) setIdeasGradeInput({
+                    kind: 'topics', artifact: items.map((item, index) => `${index + 1}. ${item.title}`).join('\n'),
+                    brief: idea || 'Blog de viajes y trabajo remoto',
+                    source: recentPosts.current.filter(post => post.status === 'publish').slice(0, 30).map(post => post.title).join('\n'),
+                    reference: 'Sugerencias de títulos',
+                });
+            }
+            if (catalog.status === 'fulfilled' && Array.isArray(catalog.value?.models)) {
+                setFetchedModels(catalog.value.models);
+                setPreferredIds(catalog.value.preferredIds ?? []);
+                setRecommendations(catalog.value.recommendations ?? []);
+            }
+            writingToolsReady.current = true;
+            setIsLoadingSuggestions(false);
+            setIsLoadingModels(false);
+        }
+        setIsLoadingSuggestions(true);
+        setIsLoadingModels(true);
+        void loadWritingTools();
+        return () => {
+            controller.abort();
+        };
+    }, [mode]);
 
     const handleGenerate = async () => {
         const id = workflowId ?? uuid();
@@ -233,9 +274,9 @@ export default function NewPostForm() {
             setDraftGradeInput({ kind: 'article', artifact: data.content, brief: [topic, context].filter(Boolean).join('\n'),
                 workflowId: id, reference: data.title });
             setCreditedProfileId(profileId || undefined);
-            setSelectedExistingPostId(null);
+            setActiveVersion(undefined);
             clearReviewState();
-        } catch (err) {
+        } catch {
             finishTask('failed');
             setError('Failed to generate content. Please try again.');
         } finally {
@@ -271,11 +312,11 @@ export default function NewPostForm() {
         }
     };
 
-    const useComparedDraft = (draft: ModelComparison) => {
+    const adoptComparedDraft = (draft: ModelComparison) => {
         clearReviewState();
         setWorkflowId(draft.workflowId);
         setCreditedProfileId(draft.writerProfileId);
-        setSelectedExistingPostId(null);
+        setActiveVersion(undefined);
         setGeneratedContent({ title: draft.title, content: draft.content });
         setDraftGradeInput({ kind: 'article', artifact: draft.content, brief: draft.title,
             workflowId: draft.workflowId, reference: draft.title });
@@ -294,13 +335,35 @@ export default function NewPostForm() {
         reference: 'Comparación de borradores',
     } : undefined;
 
-    const handleLoadExistingPost = () => {
-        if (!selectedExistingPostId) {
-            setError('Select an existing post first.');
-            return;
+    const versionChanged = activeVersion && generatedContent &&
+        (activeVersion.title !== generatedContent.title || activeVersion.content !== generatedContent.content);
+    const switchingDisabled = loadingVersion || isLoading || isComparing || isPublishing || isValidating || isEditing || isRevising;
+    const linkedVersions = new Map(Object.entries(activeVersion?.translations ?? {}).map(([language, id]) => [id, language]));
+    if (activeVersion?.id) linkedVersions.set(activeVersion.id, activeVersion.lang || 'Sin idioma asignado');
+
+    useEffect(() => {
+        if (!versionChanged) return;
+        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [versionChanged]);
+
+    function confirmVersionChange() {
+        return !versionChanged || window.confirm('Hay cambios sin guardar en esta versión. ¿Quieres descartarlos y continuar?');
+    }
+
+    function openVersion(postId: number) {
+        if (switchingDisabled || postId === selectedExistingPostId || !confirmVersionChange()) return;
+        setFailedVersion(undefined);
+        setError('');
+        setPostChoice(postId);
+        if (postId === requestedPostId) {
+            // Retry a request for the current URL by changing its version-load key.
+            setVersionAttempt(attempt => attempt + 1);
+        } else {
+            router.replace(`/new?postId=${postId}`);
         }
-        loadExistingPostInEditor(selectedExistingPostId);
-    };
+    }
 
     const handleValidateSources = async () => {
         if (!generatedContent?.content) return;
@@ -321,7 +384,7 @@ export default function NewPostForm() {
 
             const data = await res.json();
             setValidationReport(data.report);
-        } catch (err) {
+        } catch {
             finishTask('failed');
             setError('Failed to validate sources. Try again.');
         } finally {
@@ -378,7 +441,7 @@ export default function NewPostForm() {
             });
             setEditorSuggestions(results);
             setEditorGrades(grades);
-        } catch (err) {
+        } catch {
             finishTask('failed');
             setError('Failed to request editing. Try again.');
         } finally {
@@ -387,8 +450,13 @@ export default function NewPostForm() {
         }
     };
 
+    const revisionProfileId = (activeVersion?.authorId
+        ? profiles.find(profile => profile.wordpressAuthorId === activeVersion.authorId)?.id
+        : creditedProfileId) ?? profileId;
+    const revisionNeedsLanguage = Boolean(activeVersion && !activeVersion.lang);
+
     const handleRequestRevision = async (gradeId?: string) => {
-        if (!generatedContent?.content || !(creditedProfileId || profileId)) return;
+        if (!generatedContent?.content || !revisionProfileId || revisionNeedsLanguage || switchingDisabled) return;
 
         setIsRevising(true);
         setError('');
@@ -406,7 +474,7 @@ export default function NewPostForm() {
                     content: generatedContent.content,
                     validationReport: validationReport,
                     editorSuggestions: editorSuggestions,
-                    profileId: creditedProfileId || profileId
+                    profileId: revisionProfileId
                 }),
             });
             
@@ -456,18 +524,19 @@ export default function NewPostForm() {
     };
 
     const handlePublish = async (status: 'publish' | 'draft', openSchedule = false) => {
-        if (!generatedContent || needsAuthorLink || isLinkingAuthor) return;
+        if (!generatedContent || needsAuthorLink || isLinkingAuthor || switchingDisabled || (mode === 'existing' && !activeVersion?.id)) return;
         setError('');
         setIsPublishing(true);
         try {
-            const res = await fetch('/api/publish', {
-                method: 'POST',
+            const editingVersion = mode === 'existing';
+            const res = await fetch(editingVersion ? '/api/posts' : '/api/publish', {
+                method: editingVersion ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     workflowId,
                     title: generatedContent.title,
                     content: generatedContent.content,
-                    status,
+                    ...(editingVersion ? {} : { status }),
                     postId: mode === 'existing' ? selectedExistingPostId : undefined,
                     profileId: mode === 'new' ? creditedProfileId : undefined,
                 }),
@@ -475,6 +544,12 @@ export default function NewPostForm() {
 
             const post = await res.json();
             if (!res.ok) throw new Error(post.error || 'Publishing failed');
+            if (editingVersion) {
+                setActiveVersion(post);
+                setSavedVersionId(post.id);
+                setGeneratedContent({ title: post.title, content: post.content });
+                return;
+            }
             if (openSchedule && post.id) {
                 router.push(`/translations?postId=${post.id}`);
                 return;
@@ -482,7 +557,7 @@ export default function NewPostForm() {
 
             const actionLabel = post.status === 'future' ? 'updated with its scheduled date' :
                 post.status === 'publish' ? 'published' : 'saved as draft';
-            alert(mode === 'existing' ? `Existing post ${actionLabel} successfully!` : `Post ${actionLabel} successfully!`);
+            alert(`Post ${actionLabel} successfully!`);
             router.push('/');
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to publish post.');
@@ -510,13 +585,15 @@ export default function NewPostForm() {
                     <label className="text-sm font-medium text-neutral-400">Workflow</label>
                     <div className="flex gap-2">
                         <button
-                            disabled={isComparing}
+                            disabled={switchingDisabled}
                             onClick={() => {
+                                if (mode === 'new' || !confirmVersionChange()) return;
+                                if (requestedPostId) router.replace('/new');
                                 setMode('new');
                                 setComparisonResults([]);
                                 setWorkflowId(undefined);
                                 setCreditedProfileId(undefined);
-                                setSelectedExistingPostId(null);
+                                setActiveVersion(undefined);
                                 setGeneratedContent(null);
                                 setDraftGradeInput(undefined);
                                 clearReviewState();
@@ -531,8 +608,9 @@ export default function NewPostForm() {
                             New Entry
                         </button>
                         <button
-                            disabled={isComparing}
+                            disabled={switchingDisabled}
                             onClick={() => {
+                                if (mode === 'existing') return;
                                 setMode('existing');
                                 setComparisonResults([]);
                                 setWorkflowId(undefined);
@@ -559,10 +637,16 @@ export default function NewPostForm() {
                         <div className="flex gap-2">
                             <select
                                 className="flex-1 bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                                value={selectedExistingPostId || ''}
-                                onChange={(e) => setSelectedExistingPostId(e.target.value ? parseInt(e.target.value) : null)}
+                                aria-label="Entrada existente"
+                                disabled={switchingDisabled}
+                                value={postChoice || ''}
+                                onChange={event => setPostChoice(Number(event.target.value) || null)}
                             >
                                 <option value="">Choose a post...</option>
+                                {postChoice && postChoice !== activeVersion?.id && !existingPosts.some(post => post.id === postChoice) &&
+                                    <option value={postChoice}>#{postChoice}</option>}
+                                {activeVersion?.id && !existingPosts.some(post => post.id === activeVersion.id) &&
+                                    <option value={activeVersion.id}>#{activeVersion.id} - {activeVersion.title}</option>}
                                 {existingPosts.map(post => (
                                     <option key={post.id} value={post.id}>
                                         #{post.id} - {post.title.replace(/<[^>]*>/g, '').slice(0, 90)}
@@ -570,16 +654,28 @@ export default function NewPostForm() {
                                 ))}
                             </select>
                             <button
-                                onClick={handleLoadExistingPost}
-                                disabled={!selectedExistingPostId}
+                                onClick={() => { if (postChoice) openVersion(postChoice); }}
+                                disabled={switchingDisabled || !postChoice || postChoice === selectedExistingPostId}
                                 className="px-4 py-3 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 Load
                             </button>
                         </div>
-                        <p className="text-xs text-neutral-500">
-                            You can run validation, editing review, and writer revision on this loaded post.
-                        </p>
+                        {loadingVersion && <p role="status" className="text-sm text-blue-200">Cargando versión…</p>}
+                        {!!linkedVersions.size && (
+                            <label className="flex flex-wrap items-center gap-2 text-sm text-neutral-200">
+                                Versiones por idioma
+                                <select value={selectedExistingPostId} disabled={switchingDisabled}
+                                    className="rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-2 text-white"
+                                    onChange={event => openVersion(Number(event.target.value))}>
+                                    {[...linkedVersions].map(([id, language]) => <option key={id} value={id}>{language} · #{id}</option>)}
+                                </select>
+                            </label>
+                        )}
+                        {savedVersionId && savedVersionId === selectedExistingPostId && !versionChanged &&
+                            <p role="status" className="text-sm text-emerald-300">Versión guardada.</p>}
+                        {revisionNeedsLanguage && <Link href={`/translations?languagePostId=${selectedExistingPostId}#post-language-${selectedExistingPostId}`}
+                            className="text-sm text-blue-300 underline">Asignar idioma en Traducciones</Link>}
                     </div>
                 )}
 
@@ -755,7 +851,7 @@ export default function NewPostForm() {
                                                 </details>
                                                 <button
                                                     type="button"
-                                                    onClick={() => useComparedDraft(result)}
+                                                    onClick={() => adoptComparedDraft(result)}
                                                     disabled={isLoading || isPublishing || isValidating || isEditing || isRevising}
                                                     className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
                                                 >
@@ -799,11 +895,11 @@ export default function NewPostForm() {
                     Autor del borrador: {profiles.find(profile => profile.id === creditedProfileId)?.name}
                 </p>
             )}
-            {generatedContent && (
+            {generatedContent && !loadingVersion && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     {draftGradeInput && <GradePanel input={draftGradeInput}
                         onRevise={draftGradeInput.artifact === generatedContent.content && !isRevising && !isPublishing &&
-                            !isEditing && !isValidating && (creditedProfileId || profileId)
+                            !isEditing && !isValidating && !revisionNeedsLanguage && revisionProfileId
                             ? gradeId => void handleRequestRevision(gradeId) : undefined} />}
 
                     <div className="p-6 rounded-2xl bg-neutral-900 border border-neutral-800">
@@ -860,7 +956,7 @@ export default function NewPostForm() {
                                     <div className="space-y-3">
                                         {validationReport.false.map((item, i) => (
                                             <div key={i} className="bg-red-500/5 border border-red-500/10 p-3 rounded-xl space-y-2">
-                                                <div className="text-sm font-medium text-neutral-300">Afirmación original: <span className="line-through opacity-60">"{item.claim}"</span></div>
+                                                <div className="text-sm font-medium text-neutral-300">Afirmación original: <span className="line-through opacity-60">“{item.claim}”</span></div>
                                                 {item.correction && (
                                                     <div className="text-sm font-bold text-green-400 bg-green-400/10 p-2 rounded border border-green-400/20">
                                                         Corrección: {item.correction}
@@ -881,7 +977,7 @@ export default function NewPostForm() {
                                     <div className="space-y-3">
                                         {validationReport.doubtful.map((item, i) => (
                                             <div key={i} className="bg-yellow-500/5 border border-yellow-500/10 p-3 rounded-xl space-y-2">
-                                                <div className="text-sm font-medium text-neutral-300">Afirmación: "{item.claim}"</div>
+                                                <div className="text-sm font-medium text-neutral-300">Afirmación: “{item.claim}”</div>
                                                 {item.correction && (
                                                     <div className="text-sm font-semibold text-yellow-300/80 bg-yellow-500/10 p-2 rounded border border-yellow-500/20">
                                                         Información Verificada: {item.correction}
@@ -1018,7 +1114,7 @@ export default function NewPostForm() {
                             {Object.keys(editorSuggestions).length > 0 && (
                                 <button
                                     onClick={() => void handleRequestRevision()}
-                                    disabled={isValidating || isPublishing || isEditing || isRevising}
+                                    disabled={switchingDisabled || revisionNeedsLanguage}
                                     className="px-6 py-3 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 font-medium hover:bg-blue-600/30 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <Icons.Pencil /> Aplicar Sugerencias (Autor)
@@ -1027,13 +1123,13 @@ export default function NewPostForm() {
                         </div>
 
                         <div className="space-x-4 flex">
-                            <button
+                            {mode === 'new' && <button
                                 onClick={() => handlePublish('draft')}
-                                disabled={needsAuthorLink || isLinkingAuthor || isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}
+                                disabled={needsAuthorLink || isLinkingAuthor || switchingDisabled}
                                 className="px-6 py-3 rounded-xl bg-neutral-800 text-white font-medium hover:bg-neutral-700 transition-colors"
                             >
-                                {mode === 'existing' ? 'Update Draft' : 'Save as Draft'}
-                            </button>
+                                Save as Draft
+                            </button>}
                             {mode === 'new' && (
                                 <button
                                     onClick={() => handlePublish('draft', true)}
@@ -1048,7 +1144,7 @@ export default function NewPostForm() {
                                 disabled={needsAuthorLink || isLinkingAuthor || isPublishing || isValidating || isEditing || isRevising || (mode === 'existing' && !selectedExistingPostId)}
                                 className="px-6 py-3 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-500 transition-colors"
                             >
-                                {isPublishing ? 'Publishing...' : mode === 'existing' ? 'Update & Publish' : 'Publish Post'}
+                                {mode === 'existing' ? (isPublishing ? 'Guardando…' : 'Guardar esta versión') : (isPublishing ? 'Publishing...' : 'Publish Post')}
                             </button>
                         </div>
                     </div>

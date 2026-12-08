@@ -14,7 +14,7 @@ export type ModelTask = 'writing' | 'headlineDesk' | 'grading' | 'imageGrading' 
 type Scope = { workflowId?: string; postId?: number; revisionId?: string };
 type Usage = Scope & {
     kind: 'call'; task: ModelTask; requestedModel: string; model?: string; durationMs: number;
-    cost?: number; promptTokens?: number; completionTokens?: number; ok: boolean; error?: string;
+    cost?: number; httpStatus?: number; promptTokens?: number; completionTokens?: number; ok: boolean; error?: string;
 };
 export type ModelMetricEvent = Usage |
     { kind: 'draft'; workflowId: string; hash: string; model: string } |

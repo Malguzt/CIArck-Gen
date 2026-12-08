@@ -9,7 +9,9 @@ x-ciarck-debt-status: "open"
 
 ## Estado actual
 
-Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
+Abierta con avance parcial.
+
+La edición por idioma distingue la versión cargada de la selección y reinicia el contexto de revisión al cambiar de entrada. La carga y el guardado de una versión tienen contratos propios. El resto de los flujos del formulario sigue pendiente de extracción.
 
 ## Deuda observada
 

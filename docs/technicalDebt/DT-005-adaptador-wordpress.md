@@ -11,6 +11,8 @@ x-ciarck-debt-status: "open"
 
 Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
 
+La lectura de colecciones distingue errores de configuración, red, HTTP y formato. Las demás responsabilidades del adaptador siguen pendientes de separación.
+
 ## Deuda observada
 
 El servicio reúne transporte, mapeos, respuestas de demostración, media, comentarios y posts. Las lecturas de posts también observan el estado de publicaciones programadas para las métricas.

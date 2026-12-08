@@ -43,6 +43,8 @@ La sección **Titulares** combina noticias, archivo, calendario, comentarios apr
 
 El catálogo agrupa versiones publicadas por los vínculos de WordPress. La evaluación manual por lotes reutiliza el grader por versión y aplica una rúbrica independiente al conjunto. Las huellas incluyen título, contenido e idioma, el conjunto de versiones para la nota general y la referencia original cuando se conoce por el registro de traducciones. Se conserva la última calificación anterior cuando cambia la huella o la versión de la rúbrica.
 
+La cola de evaluaciones registra cada idioma y la nota general por separado en `data/published-evaluations.json`. Un trabajador por proceso Node ejecuta un trabajo a la vez y el panel consulta su estado. Los fallos transitorios tienen un reintento automático, con una espera que respeta `Retry-After`. Los fallos restantes se pueden retomar por trabajo o en lote. Al arrancar, el servidor retoma trabajos pendientes y reutiliza notas vigentes antes de volver a llamar al grader.
+
 Los encargos se registran en `data/published-rewrites.jsonl`. La primera apertura solicita feedback nuevo. Generar la reescritura es una acción separada y guarda una propuesta privada junto a la copia del texto publicado que sirvió de base. Cada acción de generación comprueba que las evaluaciones sigan vigentes. El escritorio editorial recibe los grados y los eventos de revisión a través de sus fuentes habituales.
 
 ## Chat editorial
@@ -52,3 +54,7 @@ El panel lateral conserva conversaciones individuales y grupales al navegar. Los
 El servidor incorpora el contexto pertinente de WordPress, informes anteriores, métricas, titulares de la sesión y selección de la página. Los cambios del editor se incluyen al adjuntar el borrador. La búsqueda web puede enriquecer un turno y aporta enlaces cuando hay fuentes. El chat puede consultar estos datos y la publicación sigue su flujo de aprobación habitual.
 
 El historial local guarda el avance por respuesta. Cada cinco respuestas de un perfil dentro de un chat, se revisan los posibles aprendizajes y se aplica la condensación de memoria. La incorporación guarda un identificador de lote en el perfil para impedir duplicados al reintentar. Los intentos se registran en las métricas por tarea.
+
+### Corrección por idioma
+
+El editor puede abrir por ID cada versión vinculada y corrige en el idioma registrado en WordPress. El guardado de una versión existente escribe únicamente título y contenido. En Artículos publicados, el orden ascendente usa la nota general vigente y trata las notas ausentes o desactualizadas como cero para ordenar, conservando sus etiquetas.

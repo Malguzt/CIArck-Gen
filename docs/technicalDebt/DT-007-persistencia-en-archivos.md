@@ -9,9 +9,11 @@ x-ciarck-debt-status: "open"
 
 ## Estado actual
 
-Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
+Abierta con avance parcial.
 
 El chat guarda cada conversación mediante reemplazo atómico, persiste cada respuesta y usa identificadores de lote para la incorporación a perfiles. La coordinación del turno sigue dentro del proceso. Los encargos registran lotes y transiciones por anexado en un archivo JSONL. La exclusión de generaciones simultáneas de un encargo opera dentro del proceso. Queda pendiente coordinar instancias y unificar las garantías de persistencia.
+
+La cola de evaluación de publicados registra cada trabajo con reemplazo atómico y recupera los pendientes al arrancar. La exclusión opera en un solo proceso Node. Queda pendiente una coordinación compartida si el despliegue usa varias réplicas.
 
 ## Deuda observada
 
@@ -34,3 +36,4 @@ Introducir contratos de repositorio según el caso de uso. Para datos locales, u
 - [src/lib/image-feedback.ts](../../src/lib/image-feedback.ts)
 - [src/lib/published-store.ts](../../src/lib/published-store.ts)
 - [src/lib/editorial-chat-store.ts](../../src/lib/editorial-chat-store.ts)
+- [src/lib/published-evaluation-store.ts](../../src/lib/published-evaluation-store.ts)

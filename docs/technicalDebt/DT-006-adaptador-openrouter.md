@@ -9,7 +9,9 @@ x-ciarck-debt-status: "open"
 
 ## Estado actual
 
-Abierta con avance parcial. El escritorio, Titulares, las conversaciones editoriales y sus reflexiones validan el JSON dentro del reintento y registran las respuestas rechazadas como fallidas. Estas tareas solicitan el modo JSON cuando el catálogo anuncia soporte. La política de modelos comparte el orden de redacción automática con el catálogo del selector, permite inyectar catálogo e historial y usa la calidad publicada antes del costo. El chat valida sus decisiones y reflexiones antes de dar un intento por exitoso. Las respuestas y la búsqueda tienen presupuestos independientes y registran el uso por tarea. Otros consumidores aún parsean fuera del reintento y la separación del transporte queda pendiente.
+Abierta con avance parcial. El escritorio, Titulares, las conversaciones editoriales y sus reflexiones validan el JSON dentro del reintento y registran las respuestas rechazadas como fallidas. Estas tareas solicitan el modo JSON cuando el catálogo anuncia soporte. La política de modelos comparte el orden de redacción automática con el catálogo del selector, permite inyectar catálogo e historial y usa la calidad publicada antes del costo. El chat valida sus decisiones y reflexiones antes de dar un intento por exitoso. Las respuestas y la búsqueda tienen presupuestos independientes y registran el uso por tarea. El grader valida la rúbrica antes de contabilizar el intento como exitoso. El transporte distingue fallos HTTP, de conectividad y de formato. Otros consumidores aún parsean fuera del reintento y la separación del transporte queda pendiente.
+
+La reescritura del editor valida su estructura y el código de idioma declarado dentro del reintento.
 
 ## Deuda observada
 

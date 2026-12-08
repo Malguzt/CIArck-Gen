@@ -111,12 +111,12 @@ export function describePublishedArticle(article: PublishedArticle, score: Retur
     };
 }
 
-export async function evaluatePublishedArticle(article: PublishedArticle, versionId?: number) {
+export async function evaluatePublishedArticle(article: PublishedArticle, versionId?: number): Promise<{ grade?: ArtifactGrade; issue?: string }> {
     const versions = versionId === undefined ? article.versions : article.versions.filter(post => post.id === versionId);
-    if (!versions.length) return 'La versión ya no pertenece al artículo publicado.';
+    if (!versions.length) return { issue: 'La versión ya no pertenece al artículo publicado.' };
     const missing = versions.filter(post => !post.content.trim());
-    if (missing.length) return `No se pudo leer el contenido publicado de ${missing.map(post => post.lang ?? `#${post.id}`).join(', ')}.`;
+    if (missing.length) return { issue: `Contenido publicado no disponible para ${missing.map(post => post.lang ?? `#${post.id}`).join(', ')}.` };
     const input = versionId === undefined ? overallInput(article) : versionInput(article, versions[0]);
     const score = publishedScoreIndex()(input);
-    if (!score.grade || score.stale) await gradeArtifact(input);
+    return { grade: score.grade && !score.stale ? score.grade : await gradeArtifact(input) };
 }

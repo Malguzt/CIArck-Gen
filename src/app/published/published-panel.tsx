@@ -2,9 +2,9 @@
 
 import { shareChatSelection } from '@/lib/editorial-chat-client';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GradeResult } from '@/components/grade-panel';
-import type { PublishedGroup, PublishedScore, PublishedWorkspace, RewriteOrder, RewriteOrderSummary } from '@/lib/published-types';
+import { evaluationKey, pendingEvaluation, sortByPublishedScore, type EvaluationTarget, type EvaluationUpdate, type PublishedEvaluation, type PublishedGroup, type PublishedScore, type PublishedWorkspace, type RewriteOrder, type RewriteOrderSummary } from '@/lib/published-types';
 import { startTabTask } from '@/lib/tab-task-status';
 
 const panel = 'space-y-4 rounded-xl border border-neutral-700 bg-neutral-900 p-4';
@@ -95,6 +95,49 @@ function OrderForm({ group, workspace, onSave, disabled }: {
     );
 }
 
+const evaluationStatus = {
+    queued: 'En cola', running: 'Evaluando…', waiting: 'Esperando reintento', complete: 'Completada', failed: 'Fallida',
+};
+
+function EvaluationControl({ score, job, busy, run }: {
+    score: PublishedScore; job?: PublishedEvaluation; busy: boolean; run: (failedOnly: boolean) => void;
+}) {
+    if (score.grade && !score.stale && (!job || job.state === 'complete')) return null;
+    const failed = job?.state === 'failed';
+    const pending = job && pendingEvaluation(job);
+    return (
+        <div className="space-y-1 text-sm">
+            {job && job.state !== 'complete' && (
+                <p className={failed ? 'text-amber-300' : 'text-sky-200'}>
+                    {evaluationStatus[job.state]}{job.issue && ` · ${job.issue}`}
+                </p>
+            )}
+            {!pending && <button type="button" disabled={busy} className="text-sky-300 underline disabled:text-neutral-400"
+                onClick={() => run(failed)}>{failed ? 'Reintentar' : 'Evaluar'}</button>}
+        </div>
+    );
+}
+
+function applyEvaluationUpdate(workspace: PublishedWorkspace, update: EvaluationUpdate): PublishedWorkspace {
+    if (update.revision <= workspace.evaluations.revision) return workspace;
+    const previous = new Map(workspace.evaluations.jobs.map(job => [job.id, job.state]));
+    const grades = new Map(update.grades.map(grade => [grade.id, grade]));
+    const changes = new Map(update.jobs.flatMap(job => {
+        const grade = job.gradeId && grades.get(job.gradeId);
+        return grade && previous.get(job.id) !== 'complete' ? [[evaluationKey(job), { grade }] as const] : [];
+    }));
+    return {
+        ...workspace, evaluations: { revision: update.revision, jobs: update.jobs },
+        groups: changes.size ? workspace.groups.map(group => ({
+            ...group,
+            overall: changes.get(evaluationKey({ groupId: group.id })) ?? group.overall,
+            versions: group.versions.map(version => ({
+                ...version, score: changes.get(evaluationKey({ groupId: group.id, versionId: version.id })) ?? version.score,
+            })),
+        })) : workspace.groups,
+    };
+}
+
 const orderStatus = {
     pending: 'Feedback pendiente', feedback: 'Feedback disponible', proposal: 'Propuesta guardada', cancelled: 'Cancelado',
 };
@@ -105,7 +148,12 @@ export default function PublishedPanel() {
     const [progress, setProgress] = useState('');
     const [error, setError] = useState('');
     const [reload, setReload] = useState(0);
-    const [issues, setIssues] = useState<Record<string, string>>({});
+    const [submitting, setSubmitting] = useState(false);
+    const evaluationRevision = workspace?.evaluations.revision;
+    const evaluations = workspace?.evaluations.jobs;
+    const working = evaluations?.some(pendingEvaluation) ?? false;
+    const evaluationOutcome = useRef<'finished' | 'failed'>('finished');
+    const finishEvaluationTask = useRef<ReturnType<typeof startTabTask> | undefined>(undefined);
     const [openOrder, setOpenOrder] = useState<RewriteOrder>();
 
     useEffect(() => shareChatSelection({ path: '/published', postId: openOrder?.postId }), [openOrder?.postId]);
@@ -117,35 +165,60 @@ export default function PublishedPanel() {
         return () => { stopped = true; };
     }, [reload]);
 
-    async function evaluate(groups: PublishedGroup[]) {
-        setError('');
-        const finish = startTabTask();
-        let failed = false;
-        const steps = groups.flatMap(group => [
-            ...group.versions.filter(version => !version.score.grade || version.score.stale)
-                .map(version => ({ group, versionId: version.id as number | undefined, label: version.language ?? 'Sin idioma asignado' })),
-            ...(!group.overall.grade || group.overall.stale ? [{ group, versionId: undefined, label: 'Nota general' }] : []),
-        ]);
-        try {
-            for (const [index, { group, versionId, label }] of steps.entries()) {
-                const key = `${group.id}:${versionId ?? 'overall'}`;
-                setProgress(`${index + 1} de ${steps.length} · ${group.title} · ${label}`);
-                try {
-                    const result = await request<{ group: PublishedGroup; issue?: string }>({ action: 'evaluate', groupId: group.id, versionId });
-                    setWorkspace(previous => previous && {
-                        ...previous, groups: previous.groups.map(item => item.id === group.id ? result.group : item),
-                    });
-                    setIssues(previous => ({ ...previous, [key]: result.issue ?? '' }));
-                    failed ||= Boolean(result.issue);
-                } catch (error) {
-                    setIssues(previous => ({ ...previous, [key]: (error as Error).message }));
-                    failed = true;
+    useEffect(() => {
+        if (evaluationRevision === undefined) return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout>;
+        async function poll() {
+            try {
+                const response = await fetch(`${endpoint}?evaluations=1&after=${evaluationRevision}`, { cache: 'no-store' });
+                if (!response.ok) return;
+                const update: EvaluationUpdate | null = await response.json();
+                if (!stopped && update) {
+                    if (update.jobs.some(job => job.state === 'failed' && evaluations?.some(previous =>
+                        previous.id === job.id && pendingEvaluation(previous)))) evaluationOutcome.current = 'failed';
+                    setWorkspace(previous => previous && applyEvaluationUpdate(previous, update));
                 }
+            } finally {
+                if (!stopped) timer = setTimeout(() => { void poll().catch(() => {}); }, 1500);
             }
-            if (!steps.length) setError('La selección ya tiene evaluaciones vigentes.');
+        }
+        void poll().catch(() => {});
+        return () => { stopped = true; clearTimeout(timer); };
+    }, [evaluationRevision, evaluations]);
+
+    useEffect(() => {
+        if (working && !finishEvaluationTask.current) {
+            evaluationOutcome.current = 'finished';
+            finishEvaluationTask.current = startTabTask();
+        } else if (!working && finishEvaluationTask.current) {
+            finishEvaluationTask.current(evaluationOutcome.current);
+            finishEvaluationTask.current = undefined;
+        }
+    }, [working]);
+
+    useEffect(() => () => {
+        finishEvaluationTask.current?.('cancelled');
+        finishEvaluationTask.current = undefined;
+    }, []);
+
+    async function enqueue(targets: EvaluationTarget[], failedOnly = false) {
+        if (!targets.length) {
+            setError('La selección ya tiene evaluaciones vigentes.');
+            return;
+        }
+        setError('');
+        setSubmitting(true);
+        try {
+            await request({ action: failedOnly ? 'retryEvaluations' : 'evaluate', targets });
+            const response = await fetch(`${endpoint}?evaluations=1`, { cache: 'no-store' });
+            if (!response.ok) throw new Error('No se pudo consultar el estado de la cola.');
+            const update: EvaluationUpdate = await response.json();
+            setWorkspace(previous => previous && applyEvaluationUpdate(previous, update));
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'No se pudo encolar la evaluación.');
         } finally {
-            setProgress('');
-            finish(failed ? 'failed' : 'finished');
+            setSubmitting(false);
         }
     }
 
@@ -187,16 +260,34 @@ export default function PublishedPanel() {
         </div>
     ) : <p role="status">Cargando artículos publicados…</p>;
 
-    const chosen = workspace.groups.filter(group => selected.has(group.id));
+    const orderedGroups = sortByPublishedScore(workspace.groups);
+    const chosen = orderedGroups.filter(group => selected.has(group.id));
+    const jobs = new Map(evaluations?.map(job => [evaluationKey(job), job]));
+    const failed = (evaluations ?? []).filter(job => job.state === 'failed' && selected.has(job.groupId));
+    const busy = submitting || Boolean(progress);
+    const needsGrade = (score: PublishedScore) => !score.grade || score.stale;
+    const targets = chosen.flatMap(({ id, versions, overall }): EvaluationTarget[] => [
+        ...versions.filter(version => needsGrade(version.score)).map(version => ({ groupId: id, versionId: version.id })),
+        ...(needsGrade(overall) ? [{ groupId: id }] : []),
+    ]);
     return (
         <div className="space-y-4">
             <div className={panel}>
                 <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" className={button} disabled={Boolean(progress) || !chosen.length}
-                        onClick={() => void evaluate(chosen)}>Evaluar selección ({chosen.length})</button>
+                    <button type="button" className={button} disabled={busy || !chosen.length}
+                        onClick={() => void enqueue(targets)}>Evaluar selección ({chosen.length})</button>
+                    {!!failed.length && (
+                        <button type="button" className={button} disabled={busy}
+                            onClick={() => void enqueue(failed.map(({ groupId, versionId }) => ({ groupId, versionId })), true)}>
+                            Reintentar fallidos ({failed.length})
+                        </button>
+                    )}
                     <button type="button" className={button} disabled={Boolean(progress)}
                         onClick={() => { setError(''); setReload(value => value + 1); }}>Actualizar catálogo</button>
                 </div>
+                {working && <p role="status" className="text-blue-200">
+                    {(evaluations ?? []).filter(pendingEvaluation).length} evaluaciones pendientes en la cola
+                </p>}
                 {progress && <p role="status" className="text-blue-200">{progress}</p>}
                 {error && <p role="alert" className="text-red-300">{error}</p>}
             </div>
@@ -234,7 +325,7 @@ export default function PublishedPanel() {
             )}
 
             {!workspace.groups.length && <p>No hay artículos publicados.</p>}
-            {workspace.groups.map(group => (
+            {orderedGroups.map(group => (
                 <article className={panel} key={group.id}>
                     <h3 className="text-lg font-semibold text-white">
                         <label className="flex items-center gap-3">
@@ -252,17 +343,23 @@ export default function PublishedPanel() {
                         </label>
                     </h3>
                     <Grade score={group.overall} label="Nota general" />
-                    {issues[`${group.id}:overall`] && <p className="text-sm text-amber-300">{issues[`${group.id}:overall`]}</p>}
+                    <EvaluationControl score={group.overall} job={jobs.get(evaluationKey({ groupId: group.id }))} busy={busy}
+                        run={failedOnly => void enqueue([{ groupId: group.id }], failedOnly)} />
                     <div className="grid gap-3 md:grid-cols-2">
                         {group.versions.map(version => (
                             <div key={version.id} className="space-y-2 rounded-lg border border-neutral-700 p-3">
                                 <Grade score={version.score} label={version.language ?? 'Sin idioma asignado'} />
                                 <p className="text-sm text-neutral-300">{version.title}</p>
                                 {!version.available && <p className="text-sm text-amber-300">Contenido publicado no disponible.</p>}
-                                {issues[`${group.id}:${version.id}`] && <p className="text-sm text-amber-300">{issues[`${group.id}:${version.id}`]}</p>}
-                                {!version.language && <Link className="text-sm text-blue-300 underline" href={`/translations?postId=${version.id}`}>
-                                    Asignar idioma en Traducciones
-                                </Link>}
+                                <EvaluationControl score={version.score} busy={busy}
+                                    job={jobs.get(evaluationKey({ groupId: group.id, versionId: version.id }))}
+                                    run={failedOnly => void enqueue([{ groupId: group.id, versionId: version.id }], failedOnly)} />
+                                <div className="flex flex-wrap gap-3 text-sm text-blue-300">
+                                    <Link href={`/new?postId=${version.id}`} className="underline">Corregir</Link>
+                                    {!version.language && <Link href={`/translations?languagePostId=${version.id}#post-language-${version.id}`} className="underline">
+                                        Asignar idioma en Traducciones
+                                    </Link>}
+                                </div>
                             </div>
                         ))}
                     </div>

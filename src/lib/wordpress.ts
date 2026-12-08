@@ -1,3 +1,4 @@
+import { httpFailure, serviceFetch, ServiceFailure } from './service-failure';
 // TODO: 005 — ../../docs/technicalDebt/DT-005-adaptador-wordpress.md
 
 import { BlogPost, Comment, MediaItem, WordPressAuthor } from './types';
@@ -29,15 +30,15 @@ export class WordPressService {
     }
 
     private mapPost(post: {
-        id: number; status: BlogPost['status']; title?: { rendered: string };
-        content?: { rendered: string }; author?: number; date?: string; date_gmt?: string; link?: string;
+        id: number; status: BlogPost['status']; title?: { rendered: string; raw?: string };
+        content?: { rendered: string; raw?: string }; author?: number; date?: string; date_gmt?: string; link?: string;
         lang?: string; translations?: Record<string, number>; featured_media?: number;
         _embedded?: { 'wp:featuredmedia'?: { source_url?: string }[] };
-    }): BlogPost {
+    }, editable = false): BlogPost {
         return {
             id: post.id,
-            title: post.title?.rendered || '',
-            content: post.content?.rendered || '',
+            title: (editable ? post.title?.raw ?? post.title?.rendered : post.title?.rendered) ?? '',
+            content: (editable ? post.content?.raw ?? post.content?.rendered : post.content?.rendered) ?? '',
             status: post.status,
             authorId: post.author,
             date: post.date,
@@ -50,7 +51,7 @@ export class WordPressService {
         };
     }
 
-    private async requestPost(endpoint: string, changes?: object): Promise<BlogPost> {
+    private async requestPost(endpoint: string, changes?: object, editable = false): Promise<BlogPost> {
         if (!this.baseUrl || !this.authHeader) throw new Error('WordPress API credentials or URL missing.');
         const response = await fetch(this.getApiUrl(endpoint), {
             cache: 'no-store',
@@ -59,11 +60,19 @@ export class WordPressService {
             ...(changes && { method: 'POST', body: JSON.stringify(changes) }),
         });
         if (!response.ok) throw new Error(`WordPress returned HTTP ${response.status} for ${endpoint.split('?')[0]}.`);
-        return this.mapPost(await response.json());
+        return this.mapPost(await response.json(), editable);
     }
 
     getPost(id: number): Promise<BlogPost> {
         return this.requestPost(`posts/${id}?context=edit`);
+    }
+
+    getEditablePost(id: number): Promise<BlogPost> {
+        return this.requestPost(`posts/${id}?context=edit`, undefined, true);
+    }
+
+    updatePostContent(id: number, content: { title: string; content: string }): Promise<BlogPost> {
+        return this.requestPost(`posts/${id}?context=edit`, { title: content.title, content: content.content }, true);
     }
 
     setPublicationDate(id: number, dateGmt: string, status: 'publish' | 'future'): Promise<BlogPost> {
@@ -71,18 +80,19 @@ export class WordPressService {
     }
 
     private async getCollection<T>(endpoint: string, maxPages = Infinity): Promise<{ items: T[]; total: number }> {
-        if (!this.baseUrl || !this.authHeader) throw new Error('WordPress API credentials or URL missing.');
+        if (!this.baseUrl || !this.authHeader) throw new ServiceFailure('WordPress', 'configuration');
         const items: T[] = [];
         let pages = 1;
         let total = 0;
         for (let page = 1; page <= Math.min(pages, maxPages); page++) {
-            const response = await fetch(this.getApiUrl(`${endpoint}&per_page=100&page=${page}`), {
+            const response = await serviceFetch('WordPress', this.getApiUrl(`${endpoint}&per_page=100&page=${page}`), {
                 headers: { Authorization: this.authHeader },
                 signal: AbortSignal.timeout(15000),
                 cache: 'no-store',
             });
-            if (!response.ok) throw new Error(`WordPress returned HTTP ${response.status} for ${endpoint.split('?')[0]}.`);
-            const batch: T[] = await response.json();
+            if (!response.ok) throw httpFailure('WordPress', response);
+            const batch = await response.json().catch(() => undefined);
+            if (!Array.isArray(batch)) throw new ServiceFailure('WordPress', 'invalid_response', response.status);
             items.push(...batch);
             pages = Number(response.headers.get('x-wp-totalpages')) || 1;
             total = Number(response.headers.get('x-wp-total')) || items.length;

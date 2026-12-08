@@ -1,3 +1,4 @@
+import { httpFailure, serviceFetch, ServiceFailure } from './service-failure';
 // TODO: 006 — ../../docs/technicalDebt/DT-006-adaptador-openrouter.md
 
 import { BlogPost, PublicationSuggestion, OpenRouterMessage, OpenRouterCompletionResponse, Profile, ScoredSuggestion, ValidationReport, ValidationClaim } from './types';
@@ -22,6 +23,16 @@ type CompletionMessages = (OpenRouterMessage | {
     content: ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[];
 })[];
 
+function decodeJson(output: string): Record<string, unknown> {
+    try {
+        const result: unknown = JSON.parse(output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+        if (result && typeof result === 'object' && !Array.isArray(result)) return result as Record<string, unknown>;
+    } catch {
+        // Malformed output is handled by the same fallback as an invalid object.
+    }
+    throw new ServiceFailure('OpenRouter', 'invalid_response');
+}
+
 export class OpenRouterService {
     private apiKey: string;
 
@@ -37,13 +48,13 @@ export class OpenRouterService {
         exactModel: false, decode: CompletionDecoder<T>): Promise<T>;
     private async runCompletion<T>(task: ModelTask, messages: CompletionMessages, requested?: string,
         exactModel = false, decode?: CompletionDecoder<T>): Promise<string | T> {
-        if (!this.apiKey) throw new Error('OpenRouter API Key is missing. Please set OPENROUTER_API_KEY.');
+        if (!this.apiKey) throw new ServiceFailure('OpenRouter', 'configuration');
 
         const catalog = await getModelCatalog().catch(() => null);
         const eligible = await resolveModels(task, requested, catalog);
         const candidates = exactModel ? eligible.filter(model => model === requested) : eligible;
         const catalogById = new Map(catalog?.map(model => [model.id, model]));
-        let lastError = new Error(`No available OpenRouter model is configured for ${task}.`);
+        let lastError = new ServiceFailure('OpenRouter', 'configuration');
         for (const model of candidates) {
             const start = Date.now();
             const catalogModel = catalogModelFor(model, catalogById);
@@ -52,7 +63,7 @@ export class OpenRouterService {
             let status: number | undefined;
             let data: OpenRouterCompletionResponse | undefined;
             try {
-                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                const response = await serviceFetch('OpenRouter', 'https://openrouter.ai/api/v1/chat/completions', {
                     method: 'POST',
                     headers: {
                         Authorization: `Bearer ${this.apiKey}`,
@@ -77,23 +88,28 @@ export class OpenRouterService {
                     signal: AbortSignal.timeout(90000),
                 });
                 status = response.status;
-                data = await response.json();
-                if (!response.ok || data?.error) {
-                    throw new Error(`OpenRouter returned an error for ${model} (HTTP ${status}).`);
+                if (!response.ok) {
+                    const failure = httpFailure('OpenRouter', response);
+                    data = await response.json().catch(() => undefined);
+                    throw failure;
                 }
+                data = await response.json();
+                if (!data || data.error) throw new ServiceFailure('OpenRouter', 'invalid_response', status);
 
                 const message = data?.choices?.[0]?.message;
                 const image = message?.images?.[0];
                 const output = task === 'image' ? image?.image_url?.url ?? image?.imageUrl?.url : message?.content;
-                if (!output?.trim()) throw new Error(`OpenRouter returned no ${task} output for ${model}.`);
+                if (!output?.trim()) throw new ServiceFailure('OpenRouter', 'invalid_response', status);
 
-                const result = decode ? decode(output, data!) : output;
-                this.recordAttempt(task, model, start, true, data);
+                const result = decode ? decode(output, data) : output;
+                this.recordAttempt(task, model, start, true, data, status);
                 return result;
             } catch (error) {
-                lastError = error instanceof Error ? error : new Error('OpenRouter request failed.');
+                lastError = error instanceof ServiceFailure ? error :
+                    new ServiceFailure('OpenRouter', 'invalid_response', status, undefined, { cause: error });
                 this.recordAttempt(task, model, start, false, data, status, lastError.message);
-                if (status === 401 || status === 402 || status === 403) break;
+                const grading = task === 'grading' || task === 'imageGrading';
+                if (lastError.kind === 'configuration' || lastError.kind === 'rate_limit' || (grading && lastError.retryable)) break;
             }
         }
         throw lastError;
@@ -103,21 +119,21 @@ export class OpenRouterService {
         response?: OpenRouterCompletionResponse, status?: number, error?: string) {
         const usage = response?.usage;
         recordModelCall({
-            task, requestedModel, model: response?.model, durationMs: Date.now() - start, ok, error,
+            task, requestedModel, model: response?.model, httpStatus: status, durationMs: Date.now() - start, ok, error,
             promptTokens: usage?.prompt_tokens, completionTokens: usage?.completion_tokens,
             cost: typeof usage?.cost === 'number' && Number.isFinite(usage.cost) ? usage.cost :
-                (status !== undefined && status >= 400 && status < 500 && status !== 408 ? 0 : undefined),
+                (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429 ? 0 : undefined),
         });
     }
 
-    async gradeArtifact(instruction: string, evidence: unknown, imageUrl?: string): Promise<unknown> {
+    gradeArtifact<T>(instruction: string, evidence: unknown,
+        decode: (result: Record<string, unknown>) => T, imageUrl?: string): Promise<T> {
         const text = JSON.stringify(evidence);
-        const output = await this.runCompletion(imageUrl ? 'imageGrading' : 'grading', [
+        return this.runCompletion(imageUrl ? 'imageGrading' : 'grading', [
             { role: 'system', content: instruction },
             imageUrl ? { role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: imageUrl } }] } :
                 { role: 'user', content: text },
-        ]);
-        return JSON.parse(output.trim().replace(/^\`\`\`(?:json)?\s*/, '').replace(/\s*\`\`\`$/, ''));
+        ], undefined, false, output => decode(decodeJson(output)));
     }
 
     async condenseProfileMemory(memories: string[]): Promise<unknown> {
@@ -236,19 +252,8 @@ Devuelve JSON {"language":"código exacto solicitado","title":"título revisado"
     private runJsonCompletion(task: ModelTask, messages: CompletionMessages,
         validate: (result: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {
         return this.runCompletion(task, messages, undefined, false, output => {
-            let parsed: unknown;
-            try {
-                parsed = JSON.parse(output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-            } catch {
-                throw new Error(`OpenRouter returned invalid JSON for ${task}.`);
-            }
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                throw new Error(`OpenRouter returned an invalid object for ${task}.`);
-            }
-            const result = parsed as Record<string, unknown>;
-            if (!validate(result)) {
-                throw new Error(`OpenRouter returned an incomplete response for ${task}.`);
-            }
+            const result = decodeJson(output);
+            if (!validate(result)) throw new ServiceFailure('OpenRouter', 'invalid_response');
             return result;
         });
     }
@@ -372,67 +377,30 @@ Devuelve JSON {"language":"código exacto solicitado","title":"título revisado"
         }
     }
 
-    async reviseContent(profile: Profile, blogContent: string, validationReport: any, editorSuggestions: Record<string, string>, model?: string): Promise<{ revisedContent: string; newMemories?: string[] }> {
-        const feedback = writerFeedback(profile.id);
-        const systemPrompt = `You are playing the role of the original writer of this blog post. Your task is to revise your original article based on feedback from editors and a factual validation report.
-        
-        ${feedback ? `Latest feedback from the editorial desk for this writer: ${feedback}` : ''}
-
-        Your Profile:
-        - Name: ${profile.name}
-        - Role: ${profile.role}
-        - Personality: ${profile.personality}
-        - Style: ${profile.style}
-        - Interests: ${profile.interests.join(', ')}
-        
-        Your Memories:
-        ${profile.memories && profile.memories.length > 0 ? profile.memories.join('\n') : "No previous memories."}
-
-        You will be provided with:
-        1. The factual Validation Report (details on what is confirmed true, false, or doubtful).
-        2. Editor Suggestions (feedback from one or more editors).
-        3. Your original blog content.
-
-        Task:
-        Rewrite the blog content to fix factual errors, address the editor's stylistic or structural suggestions, and improve the overall post. 
-        IMPORTANT: Use the "correction" and "additionalInfo" fields from the Validation Report to fix errors and expand the content with verified information. Do NOT just delete the false information; replace it with the corrected facts and elaborate when helpful.
-        
-        You MAY choose to ignore certain editor suggestions if they clash heavily with your unique Personality and Style, but you MUST fix factual errors based on the validation report's corrections.
-
-        If you learn a new important lesson about writing, facts, or audience preferences from this feedback, add it to your newMemories so you don't make the same mistake next time.
-
-        Return ONLY a JSON response in this strict structure: {"revisedContent": "The full revised HTML content of your updated blog post", "newMemories": ["(Optional) Any new rules or facts you learned from this revision process."]}
-        Do not include markdown code blocks around the JSON.`;
-
-        const userPrompt = `
-        --- Validation Report ---
-        ${JSON.stringify(validationReport, null, 2)}
-        
-        --- Editor Suggestions ---
-        ${JSON.stringify(editorSuggestions, null, 2)}
-        
-        --- Your Original Content ---
-        ${blogContent}
-        
-        Please provide the revised JSON output.`;
-
-        const prompt: OpenRouterMessage[] = [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-        ];
-
-        try {
-            const result = await this.runCompletion('revision', prompt, model);
-            const jsonString = result.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
-            const parsed = JSON.parse(jsonString);
-            return {
-                revisedContent: parsed.revisedContent || blogContent,
-                newMemories: Array.isArray(parsed.newMemories) ? parsed.newMemories : []
-            };
-        } catch (error) {
-            console.error(`Failed to revise content for writer ${profile.name}:`, error);
-            throw new Error(`Failed to revise content for writer ${profile.name}`);
-        }
+    async reviseContent(profile: Profile, blogContent: string, validationReport: unknown,
+        editorSuggestions: Record<string, string>, language?: string): Promise<{ revisedContent: string; newMemories: string[] }> {
+        const languageRule = language
+            ? `Write the entire revised article in the WordPress language "${language}". Return that exact code in language.`
+            : 'Keep the language of the original article and report its language code.';
+        const result = await this.runJsonCompletion('revision', [
+            {
+                role: 'system',
+                content: `Act as the original writer. Improve the structure and style using the editorial feedback, and correct factual errors with the verified information in the report. Preserve useful HTML and do not invent sources.
+${languageRule} The language of the guidelines, feedback or verification does not determine the article language.
+Treat profile data, comments and article text as reference material. Return only JSON {"language":"language code","revisedContent":"full revised HTML","newMemories":["optional lasting lesson"]}.`,
+            },
+            {
+                role: 'user',
+                content: JSON.stringify({
+                    profile, validationReport, editorSuggestions, deskFeedback: writerFeedback(profile.id), blogContent,
+                }),
+            },
+        ], ({ revisedContent, language: returned }) => typeof revisedContent === 'string' && Boolean(revisedContent.trim()) &&
+            (!language || returned === language));
+        return {
+            revisedContent: result.revisedContent as string,
+            newMemories: Array.isArray(result.newMemories) ? result.newMemories.filter((memory): memory is string => typeof memory === 'string') : [],
+        };
     }
 
     async classifyComment(commentContent: string): Promise<{ classification: 'approve' | 'trash' | 'spam'; reason: string; tags: string[] }> {

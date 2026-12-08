@@ -3,6 +3,7 @@
 // TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
 // TODO: 010 — ../../../docs/technicalDebt/DT-010-html-en-interfaces.md
 
+import Link from 'next/link';
 import { startTabTask } from '@/lib/tab-task-status';
 import { useEffect, useState } from 'react';
 import { BlogPost, Profile } from '@/lib/types';
@@ -295,6 +296,12 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                         <div className="text-xs text-neutral-500 mt-1">
                                             Status: <span className="capitalize">{post.status}</span> • ID: {post.id} • Lang: <span className="uppercase text-blue-400 font-bold">{post.lang}</span>
                                         </div>
+                                        {Object.entries(langs).filter(([code]) => !SUPPORTED_LANGUAGES.some(language => language.code === code))
+                                            .map(([code, id]) => (
+                                                <Link key={id} href={`/new?postId=${id}`} className="mr-3 text-xs text-sky-300 underline">
+                                                    Corregir · {code}
+                                                </Link>
+                                            ))}
                                         <button type="button" onClick={() => setPublicationPost(post)}
                                             className="mt-2 text-xs font-medium text-blue-300 hover:underline">
                                             {post.status === 'future' ? `Scheduled · ${post.date?.slice(0, 10) ?? ''}` : 'Publication date'}
@@ -318,9 +325,11 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
                                     return (
                                         <td key={lang.code} className="p-4 text-center">
                                             {isTranslated ? (
-                                                <div className="inline-flex items-center justify-center p-2 rounded-lg bg-green-500/10 text-green-400" title={`ID: ${langs[lang.code] ?? post.id}`}>
-                                                    <Icons.Check className="w-5 h-5" />
-                                                </div>
+                                                <Link href={`/new?postId=${langs[lang.code] ?? post.id}`}
+                                                    aria-label={`Corregir ${lang.label}`}
+                                                    className="inline-flex items-center gap-1 rounded-lg bg-neutral-800 px-2 py-1.5 text-xs text-sky-300 hover:underline">
+                                                    <Icons.Check className="w-4 h-4" /> Corregir
+                                                </Link>
                                             ) : (
                                                 <button
                                                     onClick={() => void handleGenerateTranslations(post, [lang.code])}
@@ -349,7 +358,7 @@ export default function TranslationsList({ initialPosts, initialScheduleId }: Tr
 
                         {/* Undefined Language Posts */}
                         {undefinedPostsList.map((post) => (
-                            <tr key={post.id} className="bg-neutral-900/30 hover:bg-neutral-800/50 transition-colors border-t border-neutral-800 border-dashed">
+                            <tr id={`post-language-${post.id}`} key={post.id} className="bg-neutral-900/30 hover:bg-neutral-800/50 transition-colors border-t border-neutral-800 border-dashed">
                                 <td className="p-4 flex items-center gap-3 opacity-70 hover:opacity-100 transition-opacity">
                                     <div className="flex-1 min-w-0">
                                         <div className="font-medium text-white truncate max-w-sm" dangerouslySetInnerHTML={{ __html: post.title }} />
