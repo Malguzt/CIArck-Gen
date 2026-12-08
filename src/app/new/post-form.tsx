@@ -105,9 +105,9 @@ export default function NewPostForm() {
     const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string; free?: boolean }[]>([]);
     const [preferredIds, setPreferredIds] = useState<string[]>([]);
     const [recommendations, setRecommendations] = useState<{
-        id: string; samples: number; quality: number; averageCost: number;
+        id: string; samples: number; quality: number; averageCost: number | null;
     }[]>([]);
-    const recommendedIds = [...new Set([...preferredIds, ...recommendations.map(item => item.id)])];
+    const recommendedIds = preferredIds;
     const [isLoadingModels, setIsLoadingModels] = useState(false);
     const [modelSearch, setModelSearch] = useState('');
     const [comparisonModel, setComparisonModel] = useState('');
@@ -654,7 +654,7 @@ export default function NewPostForm() {
                                 value={model}
                                 onChange={(e) => setModel(e.target.value)}
                             >
-                                <option value="">{isLoadingModels ? 'Loading models…' : 'Automatic · free and low cost first'}</option>
+                                <option value="">{isLoadingModels ? 'Loading models…' : 'Automatic · editorial quality first'}</option>
                                 
                                 {recommendedIds.length > 0 && (
                                     <optgroup label="Preferred and recommended models">
@@ -663,7 +663,7 @@ export default function NewPostForm() {
                                             const stats = recommendations.find(item => item.id === id);
                                             return m ? (
                                                 <option key={id} value={id}>
-                                                    {stats ? `${m.name} · ${stats.quality.toFixed(1)}/10 · $${stats.averageCost.toFixed(4)}/post · n=${stats.samples}` : m.name}{m.free ? ' · Free' : ''}
+                                                    {stats ? `${m.name} · ${stats.quality.toFixed(1)}/10 · ${stats.averageCost === null ? 'Unknown cost' : `$${stats.averageCost.toFixed(4)}/post`} · n=${stats.samples}` : m.name}{m.free ? ' · Free' : ''}
                                                 </option>
                                             ) : null;
                                         })}

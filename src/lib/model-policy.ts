@@ -1,12 +1,11 @@
-// TODO: 006 — ../../docs/technicalDebt/DT-006-adaptador-openrouter.md
-
-import type { ModelTask } from './model-metrics';
+import { getWritingModelResults, type ModelTask } from './model-metrics';
+import { rankWritingModels, type WritingModelResult } from './writing-model-ranking';
 
 const POLICIES = {
     grading: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     imageGrading: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     headlineDesk: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
-    writing: ['openai/gpt-3.5-turbo', 'openrouter/auto', 'openai/gpt-4o-mini'],
+    writing: ['openai/gpt-4o', 'openai/gpt-4o-mini'],
     memoryCondensation: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
     editorialDesk: ['openai/gpt-4o', 'openai/gpt-4o-mini'],
     editorialDialogue: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
@@ -103,36 +102,30 @@ export function estimatedModelPrice(model: CatalogModel, task: ModelTask): numbe
     return perRequest + listedRate(prompt) * 1000 + listedRate(completion) * 1000 + imageRate;
 }
 
-export async function resolveModels(task: ModelTask, requested?: string, models?: CatalogModel[] | null): Promise<string[]> {
+export function catalogModelFor(id: string, models: ReadonlyMap<string, CatalogModel>): CatalogModel | undefined {
+    const base = models.get(id) ?? models.get(id.replace(/:(nitro|floor|online)$/, ''));
+    return base && { ...base, id };
+}
+
+export async function resolveModels(task: ModelTask, requested?: string, models?: CatalogModel[] | null,
+    writingResults?: WritingModelResult[]): Promise<string[]> {
     const configured = configuredModels(task);
     const catalog = models === undefined ? await getModelCatalog().catch(() => null) : models;
-    if (!catalog) {
-        return [...new Set([requested, ...configured.filter(id => id.endsWith(':free')), ...configured]
-            .filter((id): id is string => Boolean(id)))];
-    }
+    if (!catalog) return configuredModels(task, requested);
 
     const byId = new Map(catalog.map(model => [model.id, model]));
     const eligible = (id: string) => {
-        const model = byId.get(id) ?? byId.get(id.replace(/:(nitro|floor|online)$/, ''));
-        return model && supportsTask({ ...model, id }, task) ? model : undefined;
+        const model = catalogModelFor(id, byId);
+        return Boolean(model && supportsTask(model, task));
     };
-    const rank = (id: string) => {
-        const model = eligible(id);
-        if (!model || id.endsWith(':nitro')) return Infinity;
-        return estimatedModelPrice(model, task);
-    };
-    const editorial = task === 'editorialDesk' || task === 'headlineDesk' ||
-        task === 'editorialDialogue' || task === 'editorialReflection';
-    const inexpensive = catalog.filter(model => supportsTask(model, task) && !configured.includes(model.id) &&
-        (!editorial || model.supported_parameters?.includes('response_format')))
-        .map(model => ({ id: model.id, price: estimatedModelPrice(model, task) }))
-        .filter(model => Number.isFinite(model.price))
-        .sort((first, second) => first.price - second.price);
-    const cheapIds = [
-        ...inexpensive.filter(model => model.price === 0).slice(0, 2),
-        ...inexpensive.filter(model => model.price > 0).slice(0, 2),
-    ].map(model => model.id);
-    const ordered = [...configured.filter(id => eligible(id)), ...cheapIds]
-        .sort((first, second) => rank(first) - rank(second) || 0);
-    return [...new Set(requested && eligible(requested) ? [requested, ...ordered] : ordered)];
+    const historical = task === 'writing'
+        ? rankWritingModels((writingResults ?? getWritingModelResults()).filter(model => eligible(model.id)))
+            .map(model => model.id)
+        : [];
+    const ordered = [
+        ...(requested && eligible(requested) ? [requested] : []),
+        ...historical,
+        ...configured.filter(eligible),
+    ];
+    return [...new Set(ordered)];
 }

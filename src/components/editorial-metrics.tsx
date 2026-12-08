@@ -1,6 +1,5 @@
-// TODO: 008 — ../../docs/technicalDebt/DT-008-proyeccion-de-metricas.md
-
 import { getEditorialMetrics, type ModelTask } from '@/lib/model-metrics';
+import { resolveModels } from '@/lib/model-policy';
 
 const labels: Record<ModelTask, string> = {
     grading: 'Quality evaluation', imageGrading: 'Image evaluation',
@@ -14,8 +13,19 @@ const labels: Record<ModelTask, string> = {
 
 const usd = (amount: number) => `$${amount.toFixed(5)}`;
 
-export default function EditorialMetrics() {
+export default async function EditorialMetrics() {
     const { posts, models } = getEditorialMetrics();
+    const preferredIds = await resolveModels('writing', undefined, undefined, models);
+    const byId = new Map(models.map(model => [model.id, model]));
+    const results = [
+        ...preferredIds.flatMap(id => {
+            const model = byId.get(id);
+            if (!model) return [];
+            byId.delete(id);
+            return [model];
+        }),
+        ...byId.values(),
+    ];
 
     return (
         <section className="space-y-4 rounded-2xl border border-neutral-800 bg-neutral-900 p-6">
@@ -53,11 +63,11 @@ export default function EditorialMetrics() {
             ))}
             <h4 className="pt-2 font-semibold text-white">Drafting model results</h4>
             <p className="text-sm text-neutral-400">
-                Recommendations use 75% draft quality and 25% relative cost through publication for the selected draft, including rewrites. When fact checks are available, draft quality gives 70% weight to editor grades and 30% to fact checks. Models need three graded published posts.
+                Recommendations prioritize editorial quality. Within 0.5 points of the best model in each group, known cost per published post can break the tie. Models need three graded published posts. When fact checks are available, quality combines 70% editor grades and 30% fact checks.
             </p>
-            {models.map(model => (
+            {results.map(model => (
                 <p key={model.id} className="text-sm text-neutral-300">
-                    {model.id} · {model.quality.toFixed(1)}/10 · {usd(model.averageCost)}/post · {model.samples} published
+                    {model.id} · {model.quality.toFixed(1)}/10 · {model.averageCost === null ? 'Unknown cost' : `${usd(model.averageCost)}/post`} · {model.samples} published
                 </p>
             ))}
         </section>

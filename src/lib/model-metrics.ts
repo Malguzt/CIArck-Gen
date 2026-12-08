@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BlogPost, ValidationReport } from './types';
+import { projectWritingModels, rankWritingModels } from './writing-model-ranking';
 
 export type ModelTask = 'writing' | 'headlineDesk' | 'grading' | 'imageGrading' | 'editorialDesk' | 'editorialDialogue' | 'editorialReflection' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
@@ -15,7 +16,7 @@ type Usage = Scope & {
     kind: 'call'; task: ModelTask; requestedModel: string; model?: string; durationMs: number;
     cost?: number; promptTokens?: number; completionTokens?: number; ok: boolean; error?: string;
 };
-type Event = Usage |
+export type ModelMetricEvent = Usage |
     { kind: 'draft'; workflowId: string; hash: string; model: string } |
     { kind: 'grade'; workflowId: string; hash: string; grader: string; score: number } |
     { kind: 'publish'; workflowId?: string; postId: number; title: string; published: boolean } |
@@ -28,6 +29,8 @@ type Event = Usage |
     { kind: 'headlineDraft'; headlineId?: string; workflowId: string } |
     (Scope & { kind: 'revision'; revisionId: string; beforeHash: string; afterHash: string; gradeId?: string;
         model?: string; profileId: string; reason: 'grader' | 'editorial' });
+
+type Event = ModelMetricEvent;
 
 const context = new AsyncLocalStorage<Scope & { model?: string }>();
 const directory = path.join(process.cwd(), 'data');
@@ -200,18 +203,14 @@ export function getWorkflowCost(id: string) {
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-export function getEditorialMetrics() {
-    const events = readMetrics();
+function projectPostActivity(events: readonly Event[]) {
     const links = new Map<number, number>();
     const posts = new Map<number, Extract<Event, { kind: 'publish' }>>();
     const workflows = new Map<string, number>();
     const comparisons = new Map<string, string>();
-    const workflowCalls = new Map<string, Usage[]>();
     const workflowDrafts = new Map<string, Extract<Event, { kind: 'draft' }>[]>();
     const workflowGrades = new Map<string, Map<string, Extract<Event, { kind: 'grade' }>>>();
     const postCalls = new Map<number, Usage[]>();
-    const rankedPosts = new Set<number>();
-    const samples = new Map<string, { quality: number; cost: number }[]>();
 
     for (const event of events) {
         switch (event.kind) {
@@ -224,13 +223,6 @@ export function getEditorialMetrics() {
             case 'translation':
                 links.set(event.postId, event.sourceId);
                 break;
-            case 'call': {
-                if (!event.workflowId) break;
-                const calls = workflowCalls.get(event.workflowId) ?? [];
-                calls.push(event);
-                workflowCalls.set(event.workflowId, calls);
-                break;
-            }
             case 'draft': {
                 const drafts = workflowDrafts.get(event.workflowId) ?? [];
                 drafts.push(event);
@@ -247,25 +239,6 @@ export function getEditorialMetrics() {
                 const previous = posts.get(event.postId);
                 posts.set(event.postId, { ...event, published: event.published || Boolean(previous?.published) });
                 if (event.workflowId) workflows.set(event.workflowId, event.postId);
-                if (!event.published || rankedPosts.has(event.postId)) break;
-                rankedPosts.add(event.postId);
-                if (!event.workflowId) break;
-                const drafts = workflowDrafts.get(event.workflowId) ?? [];
-                const draft = drafts.at(-1);
-                if (!draft || drafts.some(candidate => candidate.model !== draft.model)) break;
-                const grades = [...(workflowGrades.get(event.workflowId)?.values() ?? [])]
-                    .filter(grade => grade.hash === draft.hash);
-                const editorial = grades.filter(grade => grade.grader !== 'verification');
-                if (editorial.length === 0) break;
-                const factual = grades.find(grade => grade.grader === 'verification');
-                const editorScore = mean(editorial.map(grade => grade.score));
-                const quality = factual ? editorScore * 0.7 + factual.score * 0.3 : editorScore;
-                const writingWork = summarize((workflowCalls.get(event.workflowId) ?? [])
-                    .filter(call => ['writing', 'verification', 'editing', 'revision'].includes(call.task)));
-                if (writingWork.unknown || !writingWork.calls) break;
-                const modelSamples = samples.get(draft.model) ?? [];
-                modelSamples.push({ quality, cost: writingWork.cost });
-                samples.set(draft.model, modelSamples);
                 break;
             }
         }
@@ -287,19 +260,6 @@ export function getEditorialMetrics() {
         postCalls.set(id, calls);
     }
 
-    const models = [...samples].map(([id, entries]) => ({
-        id,
-        samples: entries.length,
-        quality: mean(entries.map(entry => entry.quality)),
-        averageCost: mean(entries.map(entry => entry.cost)),
-    }));
-    const eligible = models.filter(model => model.samples >= 3);
-    const lowestCost = eligible.length ? Math.min(...eligible.map(model => model.averageCost)) : 0;
-    const recommendations = eligible.map(model => ({
-        ...model,
-        score: 0.75 * model.quality / 10 + 0.25 * (lowestCost + 0.001) / (model.averageCost + 0.001),
-    })).sort((a, b) => b.score - a.score);
-
     const reviewedPosts = [...workflows].flatMap(([id, postId]) => {
         const draft = workflowDrafts.get(id)?.at(-1);
         if (!draft) return [];
@@ -312,7 +272,16 @@ export function getEditorialMetrics() {
             factualGrade: grades.find(grade => grade.grader === 'verification')?.score,
         }];
     });
-    const allCalls = events.filter((event): event is Usage => event.kind === 'call');
+    return {
+        workflows, posts, reviewedPosts,
+        postCosts: [...postCalls].reverse().map(([id, calls]) => ({
+            id, title: posts.get(id)?.title ?? `WordPress #${id}`,
+            published: posts.get(id)?.published, ...summarize(calls),
+        })),
+    };
+}
+
+function projectModelUsage(allCalls: Usage[]) {
     const callsByModel = new Map<string, Usage[]>();
     for (const call of allCalls) {
         const id = call.model ?? call.requestedModel;
@@ -320,7 +289,7 @@ export function getEditorialMetrics() {
         calls.push(call);
         callsByModel.set(id, calls);
     }
-    const modelUsage = [...callsByModel].map(([id, calls]) => ({
+    return [...callsByModel].map(([id, calls]) => ({
         id,
         attempts: calls.length,
         failed: calls.filter(call => !call.ok).length,
@@ -331,6 +300,10 @@ export function getEditorialMetrics() {
         completionTokens: calls.reduce((total, call) => total + (call.completionTokens ?? 0), 0),
     }));
 
+}
+
+function projectHeadlineFlow(events: readonly Event[], workflows: Map<string, number>,
+    posts: Map<number, Extract<Event, { kind: 'publish' }>>) {
     const headlineBatches = new Map(events.flatMap(event => event.kind === 'headlineBatch' ? [[event.batchId, event] as const] : []));
     const headlines = new Map([...headlineBatches.values()].flatMap(batch => batch.headlines.map(item => [item.id, item] as const)));
     const opened = new Set<string>();
@@ -356,7 +329,7 @@ export function getEditorialMetrics() {
         saved.add(headline);
         if (posts.get(postId)?.published) published.add(headline);
     }
-    const headlineFlow = headlineBatches.size ? {
+    return headlineBatches.size ? {
         batches: headlineBatches.size,
         editorialBatches: [...headlineBatches.values()].filter(batch => batch.source === 'editorial').length,
         analyzed: [...headlineBatches.values()].reduce((total, batch) => total + batch.analyzed, 0),
@@ -370,16 +343,24 @@ export function getEditorialMetrics() {
         }),
     } : undefined;
 
+}
+
+export function getWritingModelResults() {
+    return projectWritingModels(readMetrics());
+}
+
+export function getEditorialMetrics() {
+    const events = readMetrics();
+    const models = projectWritingModels(events);
+    const { workflows, posts, reviewedPosts, postCosts } = projectPostActivity(events);
+    const allCalls = events.filter((event): event is Usage => event.kind === 'call');
     return {
         models,
-        recommendations,
+        recommendations: rankWritingModels(models),
         reviewedPosts,
-        modelUsage,
-        headlineFlow,
+        modelUsage: projectModelUsage(allCalls),
+        headlineFlow: projectHeadlineFlow(events, workflows, posts),
         usageByTask: summarize(allCalls).stages,
-        posts: [...postCalls].reverse().map(([id, calls]) => ({
-            id, title: posts.get(id)?.title ?? `WordPress #${id}`,
-            published: posts.get(id)?.published, ...summarize(calls),
-        })),
+        posts: postCosts,
     };
 }
