@@ -5,6 +5,7 @@
 
 import { startTabTask } from '@/lib/tab-task-status';
 import { useState, useEffect } from 'react';
+import { attachChatDraft, shareChatSelection } from '@/lib/editorial-chat-client';
 import { v4 as uuid } from 'uuid';
 import { useSearchParams, useRouter } from 'next/navigation';
 import WordPressAuthorField from '@/components/wordpress-author-field';
@@ -490,9 +491,19 @@ export default function NewPostForm() {
         }
     };
 
+    useEffect(() => {
+        return shareChatSelection({ path: '/new', postId: selectedExistingPostId ?? undefined });
+    }, [selectedExistingPostId]);
+
     return (
         <div className="max-w-4xl mx-auto space-y-6">
-            <h2 className="text-3xl font-bold">New Post</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-3xl font-bold">New Post</h2>
+                {generatedContent?.content && (
+                    <button type="button" className="rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-2 text-sm text-white"
+                        onClick={() => attachChatDraft(generatedContent)}>Adjuntar borrador al chat</button>
+                )}
+            </div>
 
             <div className="grid gap-6 p-6 rounded-2xl bg-neutral-900 border border-neutral-800">
                 <div className="space-y-2">

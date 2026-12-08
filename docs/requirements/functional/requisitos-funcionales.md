@@ -16,3 +16,5 @@ description: "Capacidades editoriales observadas en la aplicación."
 | RF-06 | Consultar costos y resultados de modelos y, cuando esté configurado GA4, mostrar tráfico general y por artículo con cobertura explícita. |
 | RF-07 | Evaluar lotes de artículos publicados con una rúbrica general independiente y notas por idioma, conservando resultados vigentes y reintentando los pendientes. |
 | RF-08 | Crear encargos por versión publicada con escritor y editora asignados, obtener feedback al abrirlos y generar propuestas locales a pedido. |
+| RF-09 | Conversar con perfiles editoriales en un panel lateral, retomar el historial y usar contexto del blog y fuentes web. |
+| RF-10 | Revisar y condensar aprendizajes del chat por perfil cada cinco respuestas. |

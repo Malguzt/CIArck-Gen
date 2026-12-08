@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
+import EditorialChatPanel from '@/components/editorial-chat-panel';
 import { Sidebar } from '@/components/Sidebar';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -25,6 +26,7 @@ export default function RootLayout({
               {children}
             </div>
           </main>
+          <EditorialChatPanel />
         </div>
       </body>
     </html>

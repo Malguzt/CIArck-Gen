@@ -3,6 +3,7 @@ import { resolveModels } from '@/lib/model-policy';
 
 const labels: Record<ModelTask, string> = {
     grading: 'Quality evaluation', imageGrading: 'Image evaluation',
+    chatDecision: 'Chat participation', chatReply: 'Chat replies', chatResearch: 'Chat web research', chatLearning: 'Chat memory',
     headlineDesk: 'Editorial headlines',
     writing: 'Drafting', editorialDesk: 'Editorial desk', editorialDialogue: 'Editorial dialogue', editorialReflection: 'Editorial reflection', memoryCondensation: 'Memory condensation', scheduling: 'Publication date suggestion', verification: 'Fact-checking', editing: 'Editorial review', revision: 'Rewriting',
     translation: 'Translation', image: 'Image generation', imagePrompt: 'Image prompt',

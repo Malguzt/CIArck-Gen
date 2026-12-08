@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GradePanel from '@/components/grade-panel';
 
-const REPORT_KEY = 'ciarck-editorial-headlines-v2';
+import { chatHeadlinesStorageKey as REPORT_KEY } from '@/lib/editorial-chat-types';
 
 type Headline = {
     id: string; title: string; score: number; angle: string; reason: string; sources: string[]; context: string;

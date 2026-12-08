@@ -44,3 +44,11 @@ La sección **Titulares** combina noticias, archivo, calendario, comentarios apr
 El catálogo agrupa versiones publicadas por los vínculos de WordPress. La evaluación manual por lotes reutiliza el grader por versión y aplica una rúbrica independiente al conjunto. Las huellas incluyen título, contenido e idioma, el conjunto de versiones para la nota general y la referencia original cuando se conoce por el registro de traducciones. Se conserva la última calificación anterior cuando cambia la huella o la versión de la rúbrica.
 
 Los encargos se registran en `data/published-rewrites.jsonl`. La primera apertura solicita feedback nuevo. Generar la reescritura es una acción separada y guarda una propuesta privada junto a la copia del texto publicado que sirvió de base. Cada acción de generación comprueba que las evaluaciones sigan vigentes. El escritorio editorial recibe los grados y los eventos de revisión a través de sus fuentes habituales.
+
+## Chat editorial
+
+El panel lateral conserva conversaciones individuales y grupales al navegar. Los turnos del grupo tienen hasta dos rondas. La primera recibe aportes al mensaje del usuario y la segunda permite responder a otro participante. El límite de 200 tokens se aplica a cada respuesta visible. Las decisiones de participación y las fuentes se manejan por separado.
+
+El servidor incorpora el contexto pertinente de WordPress, informes anteriores, métricas, titulares de la sesión y selección de la página. Los cambios del editor se incluyen al adjuntar el borrador. La búsqueda web puede enriquecer un turno y aporta enlaces cuando hay fuentes. El chat puede consultar estos datos y la publicación sigue su flujo de aprobación habitual.
+
+El historial local guarda el avance por respuesta. Cada cinco respuestas de un perfil dentro de un chat, se revisan los posibles aprendizajes y se aplica la condensación de memoria. La incorporación guarda un identificador de lote en el perfil para impedir duplicados al reintentar. Los intentos se registran en las métricas por tarea.

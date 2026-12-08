@@ -9,12 +9,14 @@ export interface OpenRouterCompletionResponse {
     id: string;
     choices: {
         message: OpenRouterMessage & {
+            annotations?: { type?: string; url_citation?: { url?: string; title?: string } }[];
             images?: { image_url?: { url?: string }; imageUrl?: { url?: string } }[];
         };
         finish_reason: string;
     }[];
     model: string;
     error?: unknown;
+    citations?: string[];
     usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
@@ -60,6 +62,7 @@ export interface Profile {
     style: string;
     interests: string[];
     memories: string[];
+    memoryBatchIds?: string[];
 }
 
 export interface Comment {

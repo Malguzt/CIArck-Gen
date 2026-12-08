@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { BlogPost, ValidationReport } from './types';
 import { projectWritingModels, rankWritingModels } from './writing-model-ranking';
 
-export type ModelTask = 'writing' | 'headlineDesk' | 'grading' | 'imageGrading' | 'editorialDesk' | 'editorialDialogue' | 'editorialReflection' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
+export type ModelTask = 'writing' | 'headlineDesk' | 'grading' | 'imageGrading' | 'editorialDesk' | 'editorialDialogue' | 'editorialReflection' | 'chatDecision' | 'chatReply' | 'chatResearch' | 'chatLearning' | 'memoryCondensation' | 'scheduling' | 'translation' | 'verification' | 'editing' | 'revision' |
     'moderation' | 'titles' | 'titleScoring' | 'trendResearch' | 'trendAnalysis' |
     'imageDescription' | 'imagePrompt' | 'imagePromptTranslation' | 'image';
 

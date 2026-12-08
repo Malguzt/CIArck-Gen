@@ -4,6 +4,7 @@
 
 import { startTabTask } from '@/lib/tab-task-status';
 import Link from 'next/link';
+import { shareChatSelection } from '@/lib/editorial-chat-client';
 import GraderSettings from '@/components/grader-settings';
 import { isGraderKind, rubricCriteria } from '@/lib/grader-types';
 import { useEffect, useState } from 'react';
@@ -52,6 +53,10 @@ export default function EditorialDesk({ editors, writers, initialRuns }: {
     const conversations = new Map(report?.conversations?.map(conversation => [conversation.writerId, conversation]));
     const learned = new Set(report?.conversations?.filter(conversation =>
         conversation.reflections.editor?.applied && conversation.reflections.writer?.applied).map(conversation => conversation.writerId));
+
+    useEffect(() => {
+        return shareChatSelection({ path: '/editorial-desk', reportId: report?.id });
+    }, [report?.id]);
 
     useEffect(() => {
         if (!running && !applyingMemories) return;

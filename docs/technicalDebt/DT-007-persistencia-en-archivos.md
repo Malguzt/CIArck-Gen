@@ -11,7 +11,7 @@ x-ciarck-debt-status: "open"
 
 Abierta. El comportamiento actual sigue vigente y el lineamiento está pendiente de implementar.
 
-Los encargos registran lotes y transiciones por anexado en un archivo JSONL. La exclusión de generaciones simultáneas de un encargo opera dentro del proceso. Queda pendiente coordinar instancias y unificar las garantías de persistencia.
+El chat guarda cada conversación mediante reemplazo atómico, persiste cada respuesta y usa identificadores de lote para la incorporación a perfiles. La coordinación del turno sigue dentro del proceso. Los encargos registran lotes y transiciones por anexado en un archivo JSONL. La exclusión de generaciones simultáneas de un encargo opera dentro del proceso. Queda pendiente coordinar instancias y unificar las garantías de persistencia.
 
 ## Deuda observada
 
@@ -33,3 +33,4 @@ Introducir contratos de repositorio según el caso de uso. Para datos locales, u
 - [src/lib/editorial-desk-store.ts](../../src/lib/editorial-desk-store.ts)
 - [src/lib/image-feedback.ts](../../src/lib/image-feedback.ts)
 - [src/lib/published-store.ts](../../src/lib/published-store.ts)
+- [src/lib/editorial-chat-store.ts](../../src/lib/editorial-chat-store.ts)

@@ -1,5 +1,6 @@
 'use client';
 
+import { shareChatSelection } from '@/lib/editorial-chat-client';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { GradeResult } from '@/components/grade-panel';
@@ -106,6 +107,8 @@ export default function PublishedPanel() {
     const [reload, setReload] = useState(0);
     const [issues, setIssues] = useState<Record<string, string>>({});
     const [openOrder, setOpenOrder] = useState<RewriteOrder>();
+
+    useEffect(() => shareChatSelection({ path: '/published', postId: openOrder?.postId }), [openOrder?.postId]);
 
     useEffect(() => {
         let stopped = false;

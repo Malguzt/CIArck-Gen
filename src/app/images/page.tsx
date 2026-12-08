@@ -1,5 +1,6 @@
 'use client';
 
+import { shareChatSelection } from '@/lib/editorial-chat-client';
 // TODO: 002 — ../../../docs/technicalDebt/DT-002-galeria-y-flujos-visuales.md
 // TODO: 003 — ../../../docs/technicalDebt/DT-003-grupos-multilingues.md
 
@@ -38,6 +39,8 @@ const LANGUAGE_LABELS: Record<string, string> = SUPPORTED_LANGUAGE_OPTIONS.reduc
 export default function ImagesPage() {
     const [posts, setPosts] = useState<BlogPost[]>([]);
     const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
+
+    useEffect(() => shareChatSelection({ path: '/images', postId: selectedPostId ?? undefined }), [selectedPostId]);
     const [generatedGrades, setGeneratedGrades] = useState<GradeInput[]>([]);
     const [savedGrades, setSavedGrades] = useState<ArtifactGrade[]>([]);
     function evaluateUploadedImage(media: MediaItem, postId: number, prompt: string, title: string) {

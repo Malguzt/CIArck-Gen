@@ -36,7 +36,7 @@ function consolidate(snapshot: string[], result: unknown): string[] {
     return merged.sort((a, b) => a.first - b.first).map(item => item.memory);
 }
 
-export async function learnProfileMemory(id: string, candidates: unknown[], condenseNow = false): Promise<boolean> {
+export async function learnProfileMemory(id: string, candidates: unknown[], condenseNow = false, batchId?: string): Promise<boolean> {
     let incorporated = false;
     try {
         const profile = await profilesService.getProfile(id);
@@ -44,9 +44,10 @@ export async function learnProfileMemory(id: string, candidates: unknown[], cond
         const current = profile.memories ?? [];
         const known = distinctMemories(current);
         const incoming = distinctMemories([...current, ...candidates]).slice(known.length);
-        const updated = incoming.length ? await profilesService.addMemories(id, incoming) : undefined;
-        if (incoming.length && !updated && !(await profilesService.getProfile(id))) return false;
-        incorporated = true;
+        const batch = batchId ? await profilesService.applyMemoryBatch(id, batchId, incoming) : undefined;
+        const updated = batch ? batch.updated : incoming.length ? await profilesService.addMemories(id, incoming) : undefined;
+        incorporated = batch?.applied ?? (!incoming.length || Boolean(updated) || Boolean(await profilesService.getProfile(id)));
+        if (!incorporated) return false;
         const snapshot = updated ?? (condenseNow ? current : undefined);
         if (!snapshot || snapshot.length < 2) return true;
 

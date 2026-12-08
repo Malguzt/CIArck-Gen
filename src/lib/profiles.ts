@@ -1,5 +1,6 @@
 // TODO: 007 — ../../docs/technicalDebt/DT-007-persistencia-en-archivos.md
 
+import { randomUUID } from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { Profile } from './types';
@@ -38,17 +39,38 @@ export class ProfilesService {
         return profiles.find(p => p.id === id);
     }
 
+    private writeProfiles(profiles: Profile[]) {
+        const temporary = `${PROFILES_FILE}.${randomUUID()}.tmp`;
+        fs.writeFileSync(temporary, JSON.stringify(profiles, null, 2), { flag: 'wx', mode: 0o660 });
+        fs.renameSync(temporary, PROFILES_FILE);
+    }
+
+    async applyMemoryBatch(id: string, batchId: string, memories: string[]) {
+        const profiles = this.readProfiles();
+        const profile = profiles.find(candidate => candidate.id === id);
+        if (!profile) return { applied: false };
+        const batches = profile.memoryBatchIds ?? [];
+        if (batches.includes(batchId)) return { applied: true };
+        const existing = profile.memories ?? [];
+        const next = [...new Set([...existing, ...memories])];
+        profile.memories = next;
+        profile.memoryBatchIds = [...batches, batchId];
+        this.writeProfiles(profiles);
+        return { applied: true, updated: next.length > existing.length ? next : undefined };
+    }
+
     async saveProfile(profile: Profile): Promise<Profile> {
         const profiles = this.readProfiles();
         const index = profiles.findIndex(p => p.id === profile.id);
 
         if (index >= 0) {
+            profile = { ...profile, memoryBatchIds: profiles[index].memoryBatchIds };
             profiles[index] = profile;
         } else {
             profiles.push(profile);
         }
 
-        fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2));
+        this.writeProfiles(profiles);
         return profile;
     }
 
@@ -76,9 +98,9 @@ export class ProfilesService {
     async replaceMemories(id: string, snapshot: string[], condensed: string[]): Promise<boolean> {
         const profiles = this.readProfiles();
         const profile = profiles.find(candidate => candidate.id === id);
-        if (!profile || JSON.stringify(profile.memories) !== JSON.stringify(snapshot)) return false;
+        if (!profile || profile.memories?.length !== snapshot.length || snapshot.some((entry, index) => profile.memories[index] !== entry)) return false;
         profile.memories = condensed;
-        fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2));
+        this.writeProfiles(profiles);
         return true;
     }
 
