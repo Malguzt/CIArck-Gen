@@ -49,8 +49,11 @@ export interface PublishedWorkspace {
 
 
 export function sortByPublishedScore(groups: readonly PublishedGroup[]) {
-    const score = ({ overall }: PublishedGroup) => overall.stale ? 0 : overall.grade?.score ?? 0;
-    return [...groups].sort((first, second) => score(first) - score(second));
+    const currentScore = ({ grade, stale }: PublishedScore) => stale ? 0 : grade?.score ?? 0;
+    return groups.map(group => {
+        const total = group.versions.reduce((sum, version) => sum + currentScore(version.score), currentScore(group.overall));
+        return { group, average: total / (group.versions.length + 1) };
+    }).sort((first, second) => first.average - second.average).map(({ group }) => group);
 }
 
 export interface EvaluationTarget {

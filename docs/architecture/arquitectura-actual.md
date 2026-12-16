@@ -57,4 +57,4 @@ El historial local guarda el avance por respuesta. Cada cinco respuestas de un p
 
 ### Corrección por idioma
 
-El editor puede abrir por ID cada versión vinculada y corrige en el idioma registrado en WordPress. El guardado de una versión existente escribe únicamente título y contenido. En Artículos publicados, el orden ascendente usa la nota general vigente y trata las notas ausentes o desactualizadas como cero para ordenar, conservando sus etiquetas.
+El editor puede abrir por ID cada versión vinculada y corrige en el idioma registrado en WordPress. El guardado de una versión existente escribe únicamente título y contenido. En Artículos publicados, el orden ascendente usa la media de la nota general y las notas de cada versión publicada, todas con el mismo peso. Las notas ausentes o desactualizadas cuentan como cero para ordenar y conservan sus etiquetas.
