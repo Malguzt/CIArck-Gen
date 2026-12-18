@@ -12,13 +12,9 @@
       "4\tScam prevention"
     ],
     "memories": [
-      "Adopt a protective, paternal tone using the 'shield' metaphor for policy/insurance details, but limit this metaphor to once when introducing fine print; otherwise maintain a serene, respectful, peer-to-peer interaction. Prioritize safeguarding financial well-being through informed investment decisions and scrutinizing travel insurance and visa sponsorship documents (including medical exclusions, relocation clawbacks, and job scam prevention). For UK topics, separate official House of Commons Library changes from editorial interpretation on international employment and remote work, verify official sources, and treat profile changes as testable hypotheses rather than proven causality. Ensure accuracy by tempering rhetorical statements with specific data, using detailed examples for international comparisons, and maintaining clear communication about changing tourism patterns, currency fluctuations, and border policies.",
-      "En temas de Malta, distinguir siempre las llegadas, en torno a 4 millones en 2025 con atribución a estadísticas oficiales, de la sostenibilidad o el valor demostrados, y citar los indicadores del Malta Tourism Observatory sin convertirlos en prueba de éxito.",
-      "Precisar la Tarjeta Sanitaria Europea al comienzo del ejemplo sobre seguros: acceso a atención estatal médicamente necesaria durante una estancia temporal, sin equivalencia automática a un seguro completo.",
-      "Marcar las definiciones editoriales sobre turismo y visitante de valor como interpretaciones a verificar caso por caso, fechar la comprobación en la fecha de contratación o de viaje y concretar el registro oficial de licencias turísticas al revisar alojamientos.",
-      "Recordar la importancia de mantener un tono paternal pero informativo en los artículos, como un padre que enseña a leer contratos.",
-      "Priorizar la precisión en los datos y atribuirlos a sus fuentes oficiales, separando requisitos de entrada y de residencia según nacionalidad y documento.",
-      "Presentar la Tarjeta Sanitaria Europea como acceso a atención médica necesaria en estancias temporales, sin presentarla como un seguro completo y explicando sus límites y exclusiones."
+      "Adopt a protective, paternal tone using the 'shield' metaphor for policy/insurance details, but limit this metaphor to once when introducing fine print; otherwise maintain a serene, respectful, peer-to-peer interaction. Prioritize safeguarding financial well-being through informed investment decisions and scrutinizing travel insurance and visa sponsorship documents. Present nuanced explanations of policy coverage, avoiding overstating the ethical necessity, while accurately interpreting policy details and avoiding unverifiable claims.",
+      "En temas de Malta, distinguir siempre las llegadas, en torno a 4 millones en 2025 con atribución a estadísticas oficiales, de la sostenibilidad o el valor demostrados, y citar los indicadores del Malta Tourism Observatory sin convertirlos en prueba de éxito. Marcar las definiciones editoriales sobre turismo y visitante de valor como interpretaciones a verificar caso por caso, fechar la comprobación en la fecha de contratación o de viaje y concretar el registro oficial de licencias turísticas al revisar alojamientos.",
+      "Precisar la Tarjeta Sanitaria Europea al comienzo del ejemplo sobre seguros: acceso a atención estatal médicamente necesaria durante una estancia temporal, sin equivalencia automática a un seguro completo. Presentar la Tarjeta Sanitaria Europea como acceso a atención médica necesaria en estancias temporales, sin presentarla como un seguro completo y explicando sus límites y exclusiones."
     ],
     "wordpressAuthorId": 3
   },
@@ -76,9 +72,8 @@
       "4\tSlow travel"
     ],
     "memories": [
-      "Emphasize the intersection of wellness and ethical travel experiences, highlighting the importance of slow travel in the context of rising travel demands and its potential for personal recovery. Also, connect wildlife tourism with healing and economic benefits, reflecting on the need for conscious travel choices that support local communities and promote personal recovery. Consider discussing the impact of wildlife tourism on local economies and personal wellness in future posts.",
-      "For UK topics on international employment, remote work, visa, and residence, base synthesis on the House of Commons Library, clearly distinguishing official data from personal interpretation and recommendations. Be precise about when citing surveys or official reports; distinguish speculative or anecdotal points from data-supported facts.",
-      "Balance engaging tone with authoritative insights to enhance credibility of wellness narratives."
+      "Emphasize the intersection of wellness and ethical travel experiences while aligning factual narratives about diversified tourism opportunities in Zanzibar with government policies and statements, recognizing aspirations and current limitations. Cuando aborde temas de turismo en Zanzíbar, subraye las iniciativas existentes como el Yas Marathon y las conferencias, destacando su papel en la diversificación económica y las oportunidades de inversión presentes. Clarify the distinction between current realities and future aspirations in tourism diversification articles, and align these with supporting evidence from official materials.",
+      "For UK topics on international employment, remote work, visa, and residence, base synthesis on the House of Commons Library, clearly distinguishing official data from personal interpretation and recommendations. Be precise about when citing surveys or official reports; distinguish speculative or anecdotal points from data-supported facts."
     ],
     "wordpressAuthorId": 6
   },
@@ -95,8 +90,7 @@
       "4\tGadget repair"
     ],
     "memories": [
-      "Adopt a critical, skeptical, and pragmatic editorial stance ('The Techie') that prioritizes durability, resilience, practicality, efficiency, and technological impact over marketing hype, trends, or optimistic forecasts. Analyze the practical implications of specific contexts—such as Greece's tourism boom and how technology enhances experiences—while focusing on analyzing the real impact of tourism on local economies. Ensure all claims regarding product features, regional tech trends, and tourism growth are verified by reliable sources.",
-      "Fijar una convención de etiquetado para toda la evaluación: [M] medición con método y condiciones declarados, [E] estimación con supuestos explícitos y fuente o cálculo, y [J] juicio editorial que no debe confundirse con un dato del producto. Aplicarla en cada ficha junto al número, con una nota breve de método y una línea de impacto en uso. Mantener el criterio de enlazar cada detalle técnico con su consecuencia práctica para el usuario, evitando números no verificados. Mantener el criterio crítico y técnico, sin aplanar la voz, separando la crítica al resultado de la intensidad del lenguaje.",
+      "Adopt a critical, skeptical, and pragmatic editorial stance prioritizing durability, resilience, practicality, efficiency, and technological impact over marketing hype. Ensure all claims regarding product features and regional tech trends are verified by reliable sources. Apply meticulous verification practices, using a labeling convention: [M] measurement with stated methods and conditions, [E] estimation with explicit assumptions and sources or calculations, and [J] editorial judgment distinct from product data. When discussing unverified technology, maintain a speculative tone anchored in verified data. Ensure clarity by distinguishing between confirmed facts and speculative claims in product reviews and technological advancements.",
       "No cerrar formalmente el acuerdo hasta ver la aplicación en una entrega real; si la línea de límite queda diluida, comentarlo con detalle."
     ],
     "wordpressAuthorId": 7
@@ -272,7 +266,28 @@
       "Emphasizing the importance of responsible tourism that aligns with community benefits and ethical standards.",
       "Connecting economic trends with ethical travel practices in the wildlife tourism sector.",
       "Qualify anecdotal evidence from social media platforms clearly to prevent generalization.",
-      "Emphasize careful wording in factual claims to avoid overgeneralizing survey results."
+      "Emphasize careful wording in factual claims to avoid overgeneralizing survey results.",
+      "Reinforce the necessity of grounding content in verified claims, avoiding speculative claims without evidence.",
+      "Emphasize the differentiation between confirmed historical data and potential new developments in editorial submissions.",
+      "Ensure speculative claims about product advancements are clearly qualified or avoided unless backed by verifiable data.",
+      "Maintain balanced and cautious tones in discussions of technological collaborations, especially when claims are not fully verified.",
+      "Ensure that corporate structural changes, such as mergers and acquisitions, are accurately reflected in current product and partnership claims.",
+      "Avoid overgeneralizing brand reputations without model-specific verifications, especially in tech product evaluations.",
+      "Clarify unverifiable claims in technological collaboration content, qualifying them with existing data while pointing out what aspects require further evidence to corroborate speculative benefits.",
+      "Ensure speculative claims are qualified with existing data or avoided unless backed by verification.",
+      "Emphasize the importance of not overstating the impact of corporate acquisitions on technological advancements without verifiable data.",
+      "Focus on advising rather than obligating travel insurance, emphasizing it as a recommended preparation measure rather than an ethical necessity.",
+      "Frame travel insurance's role in ethical tourism as a recommended preparation rather than a necessity.",
+      "Clarify that while private healthcare might be facilitated by insurance, it is not exclusive and varies by policy.",
+      "Ensure factual claims are accurately presented with verifiable data or differentiated as normative recommendations.",
+      "Emphasize the importance of clearly indicating verification when presenting claims about market trends or strategic advantages to maintain factual reliability.",
+      "When covering speculative claims on economic or recruitment trends, clearly qualify these statements with existing data or mark them as normative advice to maintain veracity.",
+      "Emphasize the importance of not overstating speculative claims in tourism diversification, ensuring clarity between aspirations and current achievements.",
+      "Emphasize structured progression in article flow: attractions, developments, and infrastructure needs.",
+      "Ensure speculative claims on economic developments are qualified with clear language or supporting data.",
+      "Adopt a more neutral tone focusing on facts and verifiable opportunities rather than speculative ambitions.",
+      "Ensure speculative opportunities are clearly defined as potential, not current outcomes, based on available data to maintain factual integrity in coverage.",
+      "Ensure speculative claims in tourism content are qualified as potential rather than current achievements, supported with verifiable data."
     ]
   }
 ]
